@@ -4,8 +4,9 @@
    Les images ne sont cherchées que pour les cartes affichées à l'écran, puis gardées en cache. */
 {
 const {esc, norm, GAMES} = App; const S = App.S; const LS = App.LS;
-const CACHE_KEY = 'dv_img5'; const RETRY = 7 * 864e5;
+const CACHE_KEY = 'dv_img6'; const RETRY = 7 * 864e5;
 let cache = LS.get(CACHE_KEY, {});
+['dv_img2','dv_img3','dv_img4','dv_img5'].forEach(k => { try { localStorage.removeItem(k); } catch {} });
 const saveCache = App.debounce(() => { try { LS.set(CACHE_KEY, cache); } catch { cache = {}; } }, 1500);
 const key = (g, id) => g + ':' + id;
 App.IMG_GAMES = ['magic', 'pokemon', 'onepiece', 'lorcana'];
@@ -41,6 +42,14 @@ const R = {
   }, 120),
   onepiece: async c => {
     const code = opCode(c.n); if (!code) return '';
+    // correspondance exacte construite chaque nuit depuis Limitless TCG (fiche Cardmarket -> impression)
+    const om = await opMap();
+    if (om && om.m && (c.id in om.m)) return om.m[c.id] ? 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/' + om.m[c.id] + '_EN.webp' : '';
+    return opGuess(c, code).then(u => u ? {u, tmp:1} : '');
+  },
+};
+/* repli tant que la carte n'a pas encore été lue sur Limitless (devinée, revérifiée chaque jour) */
+async function opGuess(c, code){
     const vs = await opCard(code);
     if (!vs || !vs.length) return '';
     // on ne garde que les impressions de la même extension que la fiche Cardmarket : sinon pas d'image plutôt qu'une mauvaise
@@ -56,7 +65,8 @@ const R = {
     // images sans filigrane hébergées par Limitless TCG : <set>/<code>[_pN]_EN.webp
     const id = ((p.card_image_id || '').match(/^([A-Z]{1,4}\d{0,3}-\d{2,4}(?:_[pr]\d+)?)/) || [])[1] || code;
     return 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/' + code.split('-')[0] + '/' + id + '_EN.webp';
-  },
+}
+const R2 = {
   pokemon: async c => {
     const map = await pkMap();
     if (map && map[c.id]) return 'https://assets.tcgdex.net/en/' + map[c.id] + '/low.webp';
@@ -83,6 +93,9 @@ const R = {
     return iu ? (iu.normal || iu.small || '') : '';
   },
 };
+Object.assign(R, R2);
+let opMapP = null;
+const opMap = () => opMapP || (opMapP = fetch('data/op_img.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).catch(() => null));
 let pkMapP = null;
 const pkMap = () => pkMapP || (pkMapP = fetch('data/pk_img.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).catch(() => null));
 const opCards = {};
@@ -123,12 +136,13 @@ const pending = {};
 App.imgUrl = (g, id) => { const e = cache[key(g, id)]; return e && e.u ? e.u : null; };
 App.resolveImg = (g, id) => {
   const k = key(g, id); const e = cache[k];
-  if (e && (e.u || Date.now() - e.t < RETRY)) return Promise.resolve(e.u || '');
+  if (e && ((e.u && !e.tmp) || Date.now() - e.t < RETRY)) return Promise.resolve(e.u || '');
   if (!R[g]) return Promise.resolve('');
   if (pending[k]) return pending[k];
   const c = App.card(g, id); if (!c) return Promise.resolve('');
   return pending[k] = R[g](c).catch(() => null).then(u => { delete pending[k];
     if (u === null) { cache[k] = {u:'', t:Date.now() - RETRY + 864e5}; saveCache(); return ''; } // erreur réseau : on réessaiera demain
+    if (u && u.tmp) { cache[k] = {u:u.u, t:Date.now() - RETRY + 864e5, tmp:1}; saveCache(); return u.u; } // image devinée : revérifiée demain
     cache[k] = {u, t:Date.now()}; saveCache(); return u; });
 };
 /* vignette : <img> si connue, sinon carte stylisée remplacée dès que l'image est trouvée */
@@ -147,5 +161,5 @@ function load(el){
 }
 App.scanImgs = root => { (root || document).querySelectorAll('span.cimg[data-img]:not([data-seen])').forEach(el => { el.dataset.seen = 1; if (!App.IMG_GAMES.includes(el.dataset.img.split(':')[0])) return; io ? io.observe(el) : load(el); }); };
 let raf = 0; new MutationObserver(() => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; App.scanImgs(); }); }).observe(document.body, {childList:true, subtree:true});
-App.clearImgCache = () => { cache = {}; LS.set(CACHE_KEY, {}); LS.set(PK_KEY, {}); };
+App.clearImgCache = () => { cache = {}; LS.set(CACHE_KEY, {}); LS.set(PK_KEY, {}); ['dv_img2','dv_img3','dv_img4','dv_img5'].forEach(k => localStorage.removeItem(k)); };
 }
