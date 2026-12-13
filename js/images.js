@@ -1,10 +1,10 @@
 /* DeckVault – images des cartes.
    Sources libres d'usage pour ce type d'appli : Scryfall (Magic), TCGdex (Pokémon),
-   optcgapi.com (One Piece), Lorcast (Lorcana). Les autres jeux affichent une carte stylisée.
+   optcgapi.com + Limitless TCG (One Piece), Lorcast (Lorcana). Les autres jeux affichent une carte stylisée.
    Les images ne sont cherchées que pour les cartes affichées à l'écran, puis gardées en cache. */
 {
 const {esc, norm, GAMES} = App; const S = App.S; const LS = App.LS;
-const CACHE_KEY = 'dv_img3'; const RETRY = 7 * 864e5;
+const CACHE_KEY = 'dv_img4'; const RETRY = 7 * 864e5;
 let cache = LS.get(CACHE_KEY, {});
 const saveCache = App.debounce(() => { try { LS.set(CACHE_KEY, cache); } catch { cache = {}; } }, 1500);
 const key = (g, id) => g + ':' + id;
@@ -50,7 +50,10 @@ const R = {
       return (ecode && sid.split(/[^a-z0-9]+/).some(p => p === norm(ecode))) || (sn && ne && (ne.includes(sn) || sn.includes(ne))); });
     if (!m.length) return '';
     const p = pickByRank(m, rankOf('onepiece', c), v => v.market_price);
-    return p ? p.card_image : '';
+    if (!p) return '';
+    // images sans filigrane hébergées par Limitless TCG : <set>/<code>[_pN]_EN.webp
+    const id = ((p.card_image_id || '').match(/^([A-Z]{1,4}\d{0,3}-\d{2,4}(?:_[pr]\d+)?)/) || [])[1] || code;
+    return 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/' + code.split('-')[0] + '/' + id + '_EN.webp';
   },
   pokemon: async c => {
     const map = await pkMap();
