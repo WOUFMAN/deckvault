@@ -70,7 +70,7 @@ App.pickCard = (g, opt={}) => new Promise(resolve => {
     if (!S.cat[cg]) { R.innerHTML = '<div class="empty">Chargement du catalogue…</div>'; App.loadCat(cg).then(run); return; }
     if (q.trim().length < 2) { R.innerHTML = '<div class="empty">Tape au moins 2 lettres.</div>'; return; }
     const res = App.search(cg, q, {sealed:opt.sealed, limit:60});
-    R.innerHTML = res.map(c => { const pr = App.basePrice(cg, c.id); return `<button class="li" data-pid="${c.id}"><span class="t"><b>${esc(c.n)}</b><small>${esc(App.setOf(cg, c.id, c.e))}${c.nr ? ' · ' + esc(c.nr) : ''}${c.cat ? ' · ' + esc(c.cat) : ''}</small></span><span class="v">${money(pr)}</span></button>`; }).join('') || '<div class="empty">Aucune carte trouvée.</div>';
+    R.innerHTML = res.map(c => { const pr = App.basePrice(cg, c.id); return `<button class="li" data-pid="${c.id}">${c.s ? '' : App.thumb(cg, c.id, c.n, 'sm')}<span class="t"><b>${esc(c.n)}</b><small>${esc(App.setOf(cg, c.id, c.e))}${c.nr ? ' · ' + esc(c.nr) : ''}${c.cat ? ' · ' + esc(c.cat) : ''}</small></span><span class="v">${money(pr)}</span></button>`; }).join('') || '<div class="empty">Aucune carte trouvée.</div>';
     $$('[data-pid]', R).forEach(b => b.onclick = () => { alive = false; resolve({g:cg, c:App.card(cg, b.dataset.pid)}); });
   };
   $('#pkQ').addEventListener('input', App.debounce(run, 180));
@@ -142,13 +142,15 @@ App.act.cardInfo = async el => {
   <div class="cinfo">${S.prof?.noImg ? '' : `<div>${App.thumb(g, id, c.n)}</div>`}<div>
   <div class="cm">${[['trend','Tendance'],['low','Prix bas'],['avg1','Moy. 1 j'],['avg7','Moy. 7 j'],['avg30','Moy. 30 j'],['trendf','Foil / reverse']].filter(([k]) => pr[k] != null).map(([k, n]) => `<div><b>${money(pr[k])}</b><span>${n}</span></div>`).join('') || '<div>Pas de prix publié</div>'}</div>
   <h3 style="margin-top:14px">${h && h.length > 1 ? 'Historique de la tendance' : 'Moyennes récentes'}</h3><svg id="ciC" class="chart" style="height:150px"></svg>
-  <div class="row" style="margin-top:12px"><button class="b p" id="ciAdd">+ Collection</button><button class="b" id="ciWish">+ Wishlist</button><button class="b" id="ciAl">Créer une alerte</button>${g === 'onepiece' && App.opVariants?.(id).length ? '<button class="b" id="ciImg">Choisir l’image</button>' : ''}<a class="b" href="${App.cmUrl(g, id)}" target="_blank" rel="noopener">Cardmarket</a></div></div></div>`, () => {
+  <div class="row" style="margin-top:12px"><button class="b p" id="ciAdd">+ Collection</button><button class="b" id="ciWish">+ Wishlist</button><button class="b" id="ciAl">Créer une alerte</button>${g === 'onepiece' && App.opVariants?.(id).length ? '<button class="b" id="ciImg">Choisir l’image</button>' : ''}<button class="b" id="ciOwn">Je l’ai (sans la saisir)${App.ownedMark(g, c) ? ' · ' + App.ownedMark(g, c) : ''}</button><a class="b" href="${App.cmUrl(g, id)}" target="_blank" rel="noopener">Cardmarket</a></div></div></div>`, () => {
     App.lineChart($('#ciC'), pts, {h:150, fmtX:x => /^\d{4}-/.test(x) ? App.fmtDate(x) : x, fmtY:v => money(v)});
   });
   $('#ciAdd').onclick = () => lineForm(g, c, null);
   $('#ciWish').onclick = () => wishForm(g, c);
   $('#ciAl').onclick = () => alertForm(g, c);
   if ($('#ciImg')) $('#ciImg').onclick = () => App.pickImg(id);
+  $('#ciOwn').onclick = async () => { const k = App.norm(App.baseName(c.n)); const own = {...(S.prof?.own || {})}; own[g] = {...(own[g] || {})}; own[g][k] = (own[g][k] || 0) + 1;
+    await App.saveProf({own}); $('#ciOwn').textContent = 'Je l’ai (sans la saisir) · ' + own[g][k]; App.toast(`Notée possédée (${own[g][k]} ex.), sans valeur ajoutée à la collection`); };
 };
 
 /* ---------- ajout par extension ---------- */

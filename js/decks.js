@@ -6,7 +6,8 @@ S.sub.dg = S.sub.dg || '';
 const minByBase = g => { const cat = S.cat[g]; if (!cat) return {}; if (cat._mb) return cat._mb; const m = {};
   for (const c of cat.list) { const k = norm(App.baseName(c.n)); const p = App.basePrice(g, c.id); if (p != null && (m[k] == null || p < m[k].p)) m[k] = {p, id:c.id}; }
   return cat._mb = m; };
-const ownedByBase = g => { const m = {}; App.lines(g).forEach(l => { if (l.s) return; const c = App.card(g, l.p); const k = norm(App.baseName(c ? c.n : l.n)); m[k] = (m[k] || 0) + (l.q || 0); }); return m; };
+const ownedByBase = g => { const m = {}; App.lines(g).forEach(l => { if (l.s) return; const c = App.card(g, l.p); const k = norm(App.baseName(c ? c.n : l.n)); m[k] = (m[k] || 0) + (l.q || 0); });
+  Object.entries(S.prof?.own?.[g] || {}).forEach(([k, q]) => { m[k] = Math.max(m[k] || 0, q); }); return m; };
 const count = (d, z) => sum((d.cards || []).filter(c => !z || c.z === z).map(c => c.q || 0));
 
 App.validate = d => {
@@ -27,7 +28,8 @@ App.validate = d => {
   const by = {}; (d.cards || []).filter(c => !['leader','base','commander','legend','runes','battlefields','legends','resources'].includes(c.z)).forEach(c => { const k = App.baseName(c.n); by[k] = (by[k] || 0) + c.q; });
   const uz = {riftbound:'battlefields', cyberpunk:'legends'}[d.g];
   if (uz && d.fmt !== 'Libre') { const bf = {}; (d.cards || []).filter(c => c.z === uz).forEach(c => { const k = App.baseName(c.n); bf[k] = (bf[k] || 0) + c.q; }); Object.entries(bf).forEach(([k, n]) => { if (n > 1) err.push(`${App.ZONES[uz]} : ${k} en ${n} exemplaires (ils doivent être tous différents)`); }); }
-  if (d.fmt !== 'Libre') Object.entries(by).forEach(([k, n]) => { if (n > lim && !(G.exempt && G.exempt(k))) err.push(`${k} : ${n} exemplaires (max ${lim})`); });
+  const unl = new Set(d.unl || []); if (d.g === 'onepiece') (d.cards || []).forEach(c => { if (App.opKind(App.card('onepiece', c.p) || c) === 'U') unl.add(App.baseName(c.n)); });
+  if (d.fmt !== 'Libre') Object.entries(by).forEach(([k, n]) => { if (n > lim && !(G.exempt && G.exempt(k)) && !unl.has(k)) err.push(`${k} : ${n} exemplaires (max ${lim})`); });
   return err;
 };
 App.deckNeeds = d => { // ce qu'il manque par rapport à la collection
@@ -86,11 +88,12 @@ function importList(g, txt){
     if (!c) { const k = norm(name.replace(/\s+[A-Z]{2,5}\s+\d+[a-z]?$/i, '')); const cs = cat.list.filter(x => norm(App.baseName(x.n)) === k || x.k === k); c = cs.sort((a, b) => (App.basePrice(g, a.id) ?? 1e9) - (App.basePrice(g, b.id) ?? 1e9))[0]; }
     if (!c) { const k = norm(name); c = cat.list.find(x => x.k.startsWith(k)); }
     if (!c) { ko.push(line); continue; }
-    let zz = z; if (g === 'onepiece' && z === 'main' && !out.some(x => x.z === 'leader') && /leader/i.test(line)) zz = 'leader';
+    let zz = z; if (g === 'onepiece' && z === 'main' && !out.some(x => x.z === 'leader') && (/leader/i.test(line) || App.opKind(c) === 'L' || (!out.length && q === 1 && !App.S.cat.onepiece?.kinds?.[App.cardCode(c)] && !Object.keys(App.S.cat.onepiece?.kinds || {}).length))) zz = 'leader';
     const ex = out.find(x => x.p === c.id && x.z === zz); if (ex) ex.q += q; else out.push({p:c.id, n:c.n, q, z:zz});
   }
   return {cards:out, ko};
 }
+const exportSim = d => ['leader', 'main'].flatMap(z => (d.cards || []).filter(c => c.z === z)).map(c => { const code = App.cardCode(App.card('onepiece', c.p) || c); return code ? `${c.q}x${code}` : `${c.q}x${c.n}`; }).join('\n');
 const exportList = d => GAMES[d.g].zones.map(z => { const cs = (d.cards || []).filter(c => c.z === z); return cs.length ? `${App.ZONES[z]} (${sum(cs.map(c => c.q))})\n` + cs.map(c => `${c.q} ${c.n}`).join('\n') : ''; }).filter(Boolean).join('\n\n');
 
 /* ---------- éditeur de deck ---------- */
@@ -101,7 +104,7 @@ App.views.deck = () => {
   const own = ownedByBase(d.g);
   const st = App.tourStats ? App.tourStats(Object.values(S.tours).filter(x => x.deck === d.id), {}) : null;
   const zone = z => { const cs = (d.cards || []).filter(c => c.z === z); return `<div class="sec"><h3>${App.ZONES[z]} <span class="mute">(${sum(cs.map(c => c.q))})</span></h3><button class="b s" data-act="dkAdd" data-z="${z}">+ ${t('Ajouter')}</button></div>
-    <div class="list">${cs.map(c => { const k = norm(App.baseName(c.n)); const o = own[k] || 0; return `<div class="li">${App.thumb(d.g, c.p, c.n, 'sm')}<span class="t"><b>${esc(c.n)}</b><small>${money(App.basePrice(d.g, c.p))} · ${o >= c.q ? '<span class="W">possédée</span>' : `<span class="L">${o}/${c.q} possédée(s)</span>`}</small></span><span class="cnt"><button data-act="dkQ" data-p="${c.p}" data-z="${z}" data-d="-1" aria-label="retirer">−</button><b>${c.q}</b><button data-act="dkQ" data-p="${c.p}" data-z="${z}" data-d="1" aria-label="ajouter">+</button></span></div>`; }).join('') || '<div class="empty" style="padding:14px">Vide</div>'}</div>`; };
+    <div class="list">${cs.map(c => { const k = norm(App.baseName(c.n)); const o = own[k] || 0; return `<div class="li">${App.thumb(d.g, c.p, c.n, 'sm')}<span class="t"><b>${esc(c.n)}</b><small>${esc(App.setOf(d.g, c.p))} · ${money(App.basePrice(d.g, c.p))} · ${o >= c.q ? '<span class="W">possédée</span>' : `<span class="L">${o}/${c.q} possédée(s)</span> <button class="lnk" data-act="dkOwn" data-p="${c.p}" data-z="${z}">Je l’ai</button>`}${(d.unl || []).includes(App.baseName(c.n)) ? ' · sans limite' : ''}</small><span class="row" style="gap:6px;margin-top:3px"><button class="lnk" data-act="dkVer" data-p="${c.p}" data-z="${z}">Version</button>${['main','side','extra'].includes(z) ? `<button class="lnk" data-act="dkUnl" data-n="${esc(App.baseName(c.n))}">${(d.unl || []).includes(App.baseName(c.n)) ? 'Limite normale' : 'Sans limite d’exemplaires'}</button>` : ''}</span></span><span class="cnt"><button data-act="dkQ" data-p="${c.p}" data-z="${z}" data-d="-1" aria-label="retirer">−</button><b>${c.q}</b><button data-act="dkQ" data-p="${c.p}" data-z="${z}" data-d="1" aria-label="ajouter">+</button></span></div>`; }).join('') || '<div class="empty" style="padding:14px">Vide</div>'}</div>`; };
   const vers = (d.versions || []).slice().reverse();
   return `<a href="#decks" class="b s" style="margin-bottom:10px">← ${t('Decks')}</a>
   <div class="hero" style="margin-top:0;background:${G.c};color:#fff"><small>${esc(G.name)} · ${esc(d.fmt || '')}</small><h1 style="margin:4px 0">${esc(d.name)}</h1><div class="chg">${count(d)} cartes · valeur ${money(App.deckValue(d))} · ${nd.pct} % possédé${st && st.m ? ` · ${st.wr} % de victoires sur ${st.m} matchs` : ''}</div></div>
@@ -110,7 +113,7 @@ App.views.deck = () => {
   ${G.zones.map(zone).join('')}
   <div class="sec"><h2>Comparaison avec ma collection</h2></div>
   <div class="kpis"><div class="kpi"><b>${nd.have}/${nd.tot}</b><span>cartes possédées</span></div><div class="kpi"><b>${money(nd.cost)}</b><span>pour compléter (prix les plus bas, toutes versions)</span></div></div>
-  ${nd.miss.length ? `<div class="list" style="margin-top:8px">${nd.miss.map(m => `<button class="li" data-act="cardInfo" data-g="${d.g}" data-p="${m.p}"><span class="t"><b>${m.miss}× ${esc(m.n)}</b><small>manquante(s)</small></span><span class="v">${money(m.pr)}</span></button>`).join('')}</div><button class="b" data-act="dkWish" style="margin-top:8px">Ajouter les manquantes à ma wishlist</button>` : ''}
+  ${nd.miss.length ? `<div class="list" style="margin-top:8px">${nd.miss.map(m => `<button class="li" data-act="cardInfo" data-g="${d.g}" data-p="${m.p}"><span class="t"><b>${m.miss}× ${esc(m.n)}</b><small>manquante(s)</small></span><span class="v">${money(m.pr)}</span></button>`).join('')}</div><div class="row" style="margin-top:8px"><button class="b" data-act="dkWish">Ajouter les manquantes à ma wishlist</button><button class="b" data-act="dkOwnAll">J’ai déjà tout ce deck</button></div>` : ''}
   <div class="sec"><h2>Notes</h2></div><textarea id="dkNotes" placeholder="Plan de jeu, mulligans, choix de cartes…">${esc(d.notes || '')}</textarea><button class="b s" data-act="dkSaveNotes" style="margin-top:6px">Enregistrer les notes</button>
   <div class="sec"><h2>Historique des versions</h2></div>
   <div class="list">${vers.map(x => `<details class="card"><summary style="cursor:pointer;font-weight:700;min-height:32px">v${x.v} · ${App.fmtDate(x.date)}${x.note ? ' · ' + esc(x.note) : ''}</summary>${diffHtml(x.diff)}</details>`).join('') || '<div class="empty">Aucune version enregistrée. Clique sur « Enregistrer une version » après chaque changement de liste.</div>'}</div>`;
@@ -132,8 +135,9 @@ App.act.dkImport = () => { const d = curDeck();
   $('#diGo').onclick = async () => { const r = importList(d.g, $('#diT').value); const nd = {...curDeck()}; nd.cards = mode === 'rep' ? r.cards : [...(nd.cards || []).map(c => ({...c}))];
     if (mode === 'add') r.cards.forEach(c => { const ex = nd.cards.find(x => x.p === c.p && x.z === c.z); if (ex) ex.q += c.q; else nd.cards.push(c); });
     await save(nd); if (r.ko.length) $('#diR').innerHTML = `<p class="L" style="margin-top:10px">Non reconnues :</p><ul>${r.ko.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`; else { App.close(); App.toast('Decklist importée'); } }; };
-App.act.dkExport = () => { const txt = exportList(curDeck());
-  App.modal(`<h2>${t('Exporter')}</h2><textarea id="dxT" rows="14" readonly>${esc(txt)}</textarea><div class="row" style="margin-top:10px"><button class="b p" id="dxC">Copier</button><button class="b" id="dxD">Télécharger .txt</button></div>`);
+App.act.dkExport = () => { const d0 = curDeck(); const sim = d0.g === 'onepiece'; let txt = sim ? exportSim(d0) : exportList(d0);
+  App.modal(`<h2>${t('Exporter')}</h2>${sim ? `<div class="seg" style="margin-bottom:10px"><button class="on" data-x="sim">OPTCG Sim</button><button data-x="txt">Liste lisible</button></div>` : ''}<textarea id="dxT" rows="14" readonly>${esc(txt)}</textarea><div class="row" style="margin-top:10px"><button class="b p" id="dxC">Copier</button><button class="b" id="dxD">Télécharger .txt</button></div>`);
+  $$('#mbody [data-x]').forEach(b => b.onclick = () => { txt = b.dataset.x === 'sim' ? exportSim(d0) : exportList(d0); $('#dxT').value = txt; $$('#mbody [data-x]').forEach(x => x.classList.toggle('on', x === b)); });
   $('#dxC').onclick = async () => { try { await navigator.clipboard.writeText(txt); App.toast('Copié'); } catch { $('#dxT').select(); App.toast('Sélectionné : copie avec Ctrl+C'); } };
   $('#dxD').onclick = () => App.download(curDeck().name + '.txt', new Blob([txt], {type:'text/plain'})); };
 App.act.dkVersion = () => { const d = curDeck();
@@ -144,6 +148,21 @@ App.act.dkVersion = () => { const d = curDeck();
     const df = {add:[], rem:[]}; new Set([...Object.keys(a), ...Object.keys(b)]).forEach(k => { const x = (b[k]?.q || 0) - (a[k]?.q || 0); if (x > 0) df.add.push({n:b[k].n, q:x}); if (x < 0) df.rem.push({n:a[k].n, q:-x}); });
     vs.push({v:(vs[vs.length - 1]?.v || 0) + 1, date:today(), note, cards:(nd.cards || []).map(c => ({...c})), diff:df}); nd.versions = vs.slice(-30);
     App.close(); await save(nd); App.toast('Version enregistrée'); }; };
+App.act.dkOwn = async el => { const d = curDeck(); const c = (d.cards || []).find(x => x.p === +el.dataset.p && x.z === el.dataset.z); if (!c) return;
+  const k = norm(App.baseName(c.n)); const need = sum((d.cards || []).filter(x => norm(App.baseName(x.n)) === k).map(x => x.q));
+  const own = {...(S.prof?.own || {})}; own[d.g] = {...(own[d.g] || {}), [k]:Math.max(need, own[d.g]?.[k] || 0)}; await App.saveProf({own}); App.toast('Notée comme possédée (sans l’ajouter à la collection)'); App.rerender(); };
+App.act.dkOwnAll = async () => { const d = curDeck(); const own = {...(S.prof?.own || {})}; const m = {...(own[d.g] || {})};
+  (d.cards || []).forEach(c => { const k = norm(App.baseName(c.n)); m[k] = Math.max(m[k] || 0, sum((d.cards || []).filter(x => norm(App.baseName(x.n)) === k).map(x => x.q))); });
+  own[d.g] = m; await App.saveProf({own}); App.toast('Tout le deck est noté comme possédé'); App.rerender(); };
+App.act.dkUnl = async el => { const d = {...curDeck()}; const n = el.dataset.n; const u = new Set(d.unl || []); u.has(n) ? u.delete(n) : u.add(n); d.unl = [...u]; await save(d); };
+App.act.dkVer = el => { const d = curDeck(); const c0 = (d.cards || []).find(x => x.p === +el.dataset.p && x.z === el.dataset.z); if (!c0) return;
+  const cat = S.cat[d.g]; const code = App.cardCode(App.card(d.g, c0.p) || c0); const b = norm(App.baseName(c0.n));
+  const vs = cat.list.filter(x => code ? App.cardCode(x) === code : norm(App.baseName(x.n)) === b).sort((a, b2) => (App.basePrice(d.g, a.id) ?? 1e9) - (App.basePrice(d.g, b2.id) ?? 1e9)).slice(0, 60);
+  App.modal(`<h2>Quelle version ?</h2><p class="mute">${esc(App.baseName(c0.n))} : choisis la version de ta liste (normale, alt, manga, promo…).</p>
+  <div class="cgrid">${vs.map(x => `<button class="ccard${x.id === c0.p ? ' on' : ''}" data-v="${x.id}">${App.thumb(d.g, x.id, x.n)}<b>${esc(x.n.replace(/^.*?\(/, '('))}</b><small class="mute">${esc(App.setOf(d.g, x.id, x.e))}</small><span class="val">${money(App.basePrice(d.g, x.id))}</span></button>`).join('')}</div>`);
+  $$('#mbody [data-v]').forEach(bt => bt.onclick = async () => { const nd = {...curDeck()}; nd.cards = (nd.cards || []).map(c => ({...c})); const c = nd.cards.find(x => x.p === c0.p && x.z === c0.z); const nc = App.card(d.g, bt.dataset.v);
+    const ex = nd.cards.find(x => x.p === nc.id && x.z === c.z && x !== c); if (ex) { ex.q += c.q; nd.cards = nd.cards.filter(x => x !== c); } else { c.p = nc.id; c.n = nc.n; }
+    App.close(); await save(nd); }); };
 App.act.dkSaveNotes = async () => { await save({...curDeck(), notes:$('#dkNotes').value}); App.toast('Notes enregistrées'); };
 App.act.dkDel = async () => { if (!await App.confirm('Supprimer ce deck ?', t('Supprimer'))) return; await App.delDeck(S.arg); App.go('decks'); };
 App.act.dkWish = async () => { const d = curDeck(); const nd = App.deckNeeds(d); const it = {...(S.wish[d.g]?.items || {})}; const mb = minByBase(d.g);

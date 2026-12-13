@@ -29,7 +29,16 @@ App.tourStats = (tours, f={}) => {
 };
 const rec = tr => { const rs = (tr.rounds || []).filter(r => r.r); return `${rs.filter(r => r.r === 'W').length}-${rs.filter(r => r.r === 'L').length}${rs.some(r => r.r === 'D') ? '-' + rs.filter(r => r.r === 'D').length : ''}`; };
 App.rec = rec;
-App.tourRow = tr => `<a class="li" href="#tournoi-${esc(tr.id)}" style="text-decoration:none">${App.gdot(tr.g)}<span class="t"><b>${esc(tr.name || tr.type || 'Tournoi')}</b><small>${App.fmtDate(tr.date)} · ${esc(tr.type || '')} · ${esc(tr.deckName || 'deck ?')}</small></span><span class="v">${rec(tr)}${tr.rank ? `<small class="mute" style="display:block">${tr.rank}${tr.players ? '/' + tr.players : ''}</small>` : ''}</span></a>`;
+App.tourRow = tr => `<a class="li" href="#tournoi-${esc(tr.id)}" style="text-decoration:none">${App.gdot(tr.g)}<span class="t"><b>${tr.won ? '🏆 ' : ''}${esc(tr.name || tr.type || 'Tournoi')}</b><small>${App.fmtDate(tr.date)} · ${esc(tr.type || '')} · ${esc(tr.deckName || 'deck ?')}</small></span><span class="v">${rec(tr)}${tr.rank ? `<small class="mute" style="display:block">${tr.rank}${tr.players ? '/' + tr.players : ''}</small>` : ''}</span></a>`;
+
+/* ---------- leaders One Piece (liste, image) ---------- */
+const DICE = '<svg class="ico-die" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.5" cy="8.5" r="1.4"/><circle cx="15.5" cy="15.5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="15.5" cy="8.5" r="1.4"/><circle cx="8.5" cy="15.5" r="1.4"/></svg>';
+App.DICE = DICE;
+const leaderOpts = g => g !== 'onepiece' ? '' : (App.need('onepiece'), App.leaders().map(c => { const code = App.cardCode(c); const col = S.cat.onepiece.lcol?.[code] || ''; return `<option value="${esc(App.baseName(c.n).replace(/\s*\([A-Z]{1,4}\d{0,3}-\d{2,4}\)\s*$/, ''))} (${code})">${esc(col)}</option>`; }).join(''));
+const leaderOf = (g, txt) => { if (g !== 'onepiece' || !txt) return null; const code = (String(txt).match(/\(([A-Z]{1,4}\d{0,3}-\d{2,4})\)/) || [])[1]; if (!code) return null; return App.leaders().find(c => App.cardCode(c) === code) || null; };
+const myLeader = tr => { if (tr.g !== 'onepiece') return null; const d = tr.deck && S.decks[tr.deck]; const lc = d && (d.cards || []).find(c => c.z === 'leader'); if (lc) return App.card('onepiece', lc.p) || {id:lc.p, n:lc.n}; return leaderOf(tr.g, tr.lead); };
+const ldThumb = c => c ? `<span class="ldr">${App.thumb('onepiece', c.id, c.n, 'sm')}</span>` : '<span class="ldr ldr-x">?</span>';
+App.leaderOf = leaderOf;
 
 /* ---------- liste ---------- */
 App.views.tournois = () => {
@@ -58,11 +67,12 @@ const tourForm = (tr) => {
   <label>Nombre de joueurs<input name="players" type="number" min="0" value="${tr.players ?? ''}"></label>
   <label>Deck joué<select name="deck" id="tD"><option value="">— Saisie libre —</option>${deckOpts(tr.g)}</select></label>
   <label>Nom du deck (si libre)<input name="deckName" value="${esc(tr.deck ? '' : tr.deckName || '')}" maxlength="60"></label>
+  <label class="full" id="tLw" ${tr.g === 'onepiece' ? '' : 'hidden'}>Mon leader (si deck libre)<input name="lead" value="${esc(tr.lead || '')}" list="ldL" maxlength="80" placeholder="Tape le nom du leader…" autocomplete="off"><datalist id="ldL">${leaderOpts(tr.g)}</datalist></label>
   <label>Inscription (€)<input name="fee" type="number" min="0" step="0.5" value="${tr.fee ?? ''}"></label>
   <button class="b p full">${isNew ? 'Créer et ajouter les rondes' : t('Enregistrer')}</button></form>`);
-  $('#tG').onchange = () => { tr.g = $('#tG').value; $('#tD').innerHTML = '<option value="">— Saisie libre —</option>' + deckOpts(tr.g); };
+  $('#tG').onchange = () => { tr.g = $('#tG').value; $('#tD').innerHTML = '<option value="">— Saisie libre —</option>' + deckOpts(tr.g); $('#tLw').hidden = tr.g !== 'onepiece'; if (tr.g === 'onepiece') App.loadCat('onepiece').then(() => { $('#ldL').innerHTML = leaderOpts('onepiece'); }); };
   $('#tF').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); const n = k => f.get(k) === '' ? null : +f.get(k);
-    const deck = f.get('deck'); const nt = {...tr, id:tr.id || App.rid(), g:f.get('g'), type:f.get('type'), name:String(f.get('name')).trim(), date:f.get('date'), place:String(f.get('place')).trim(), fmt:String(f.get('fmt')).trim(), players:n('players'), fee:n('fee'), deck:deck || null, deckName:deck ? S.decks[deck]?.name : String(f.get('deckName')).trim()};
+    const deck = f.get('deck'); const nt = {...tr, id:tr.id || App.rid(), g:f.get('g'), type:f.get('type'), name:String(f.get('name')).trim(), date:f.get('date'), place:String(f.get('place')).trim(), fmt:String(f.get('fmt')).trim(), players:n('players'), fee:n('fee'), deck:deck || null, deckName:deck ? S.decks[deck]?.name : String(f.get('deckName')).trim() || String(f.get('lead') || '').replace(/\s*\([^)]*\)$/, '').trim(), lead:String(f.get('lead') || '').trim()};
     Object.keys(nt).forEach(k => nt[k] == null && delete nt[k]);
     App.close(); await App.saveTour(nt); if (isNew) App.go('tournoi-' + nt.id); else App.rerender(); };
 };
@@ -75,10 +85,10 @@ App.views.tournoi = () => {
   const pv = sum(prizes.map(p => +p.v || 0));
   return `<a href="#tournois" class="b s" style="margin-bottom:10px">← ${t('Tournois')}</a>
   <div class="hero" style="margin-top:0;background:${GAMES[tr.g].c};color:#fff"><small>${esc(GAMES[tr.g].name)} · ${esc(tr.type || '')} · ${App.fmtDate(tr.date)}${tr.place ? ' · ' + esc(tr.place) : ''}</small><h1 style="margin:4px 0">${esc(tr.name || tr.type)}</h1>
-  <div class="chg">${esc(tr.deckName || 'Deck non renseigné')} · bilan ${rec(tr)}${tr.rank ? ` · ${tr.rank}${tr.rank === 1 ? 'er' : 'e'}${tr.players ? ' sur ' + tr.players : ''}` : ''}</div></div>
-  <div class="row"><button class="b" data-act="tEdit">${t('Modifier')}</button><button class="b" data-act="tFinish">Classement et lots</button><button class="b" data-act="tShare">${t('Partager')} en image</button><button class="b d" data-act="tDel">${t('Supprimer')}</button></div>
+  <div class="chg">${tr.won ? '🏆 Tournoi gagné · ' : ''}${esc(tr.deckName || 'Deck non renseigné')} · bilan ${rec(tr)}${tr.rank ? ` · ${tr.rank}${tr.rank === 1 ? 'er' : 'e'}${tr.players ? ' sur ' + tr.players : ''}` : ''}</div></div>
+  <div class="row"><button class="b" data-act="tEdit">${t('Modifier')}</button><button class="b ${tr.done ? '' : 'p'}" data-act="tFinish">${tr.done ? 'Résultat et lots' : 'Terminer le tournoi'}</button><button class="b" data-act="tShare">${t('Partager')} en image</button><button class="b d" data-act="tDel">${t('Supprimer')}</button></div>
   <div class="sec"><h2>Rondes</h2><button class="b p" data-act="tRound" data-i="-1">+ ${t('Ronde')} ${rs.length + 1}</button></div>
-  <div class="list">${rs.map((r, i) => `<button class="round" data-act="tRound" data-i="${i}" style="text-align:left;width:100%"><span class="rn">${i + 1}</span><span class="t" style="min-width:0"><b>${esc(r.od || 'Deck adverse ?')}</b><small style="display:block" class="mute">${r.opp ? esc(r.opp) + ' · ' : ''}${r.fs === 'F' ? 'premier' : r.fs === 'S' ? 'second' : ''}${r.dice ? ` · dé ${r.dice === 'W' ? 'gagné' : 'perdu'}` : ''}${r.s ? ' · ' + esc(r.s) : ''}</small>${r.note ? `<small style="display:block">${esc(r.note)}</small>` : ''}</span><span class="chip ${r.r || ''}" style="font-size:15px;padding:4px 12px">${r.r === 'W' ? 'V' : r.r === 'L' ? 'D' : r.r === 'D' ? 'N' : '…'}</span></button>`).join('') || '<div class="empty">Ajoute ta première ronde dès qu’elle est finie. Ça marche aussi sans réseau.</div>'}</div>
+  <div class="list">${rs.map((r, i) => `<button class="round" data-act="tRound" data-i="${i}" style="text-align:left;width:100%"><span class="rn">${i + 1}</span>${tr.g === 'onepiece' ? `<span class="vs">${ldThumb(myLeader(tr))}<i>vs</i>${ldThumb(leaderOf(tr.g, r.od))}</span>` : ''}<span class="t" style="min-width:0"><b>${esc(r.od || 'Deck adverse ?')}</b><small style="display:block" class="mute">${r.opp ? esc(r.opp) + ' · ' : ''}${r.fs === 'F' ? 'premier' : r.fs === 'S' ? 'second' : ''}${r.dice ? ` · ${DICE} ${r.dice === 'W' ? 'gagné' : 'perdu'}` : ''}${r.s ? ' · ' + esc(r.s) : ''}</small>${r.note ? `<small style="display:block">${esc(r.note)}</small>` : ''}</span><span class="chip ${r.r || ''}" style="font-size:15px;padding:4px 12px">${r.r === 'W' ? 'V' : r.r === 'L' ? 'D' : r.r === 'D' ? 'N' : '…'}</span></button>`).join('') || '<div class="empty">Ajoute ta première ronde dès qu’elle est finie. Ça marche aussi sans réseau.</div>'}</div>
   ${tr.rank || prizes.length || tr.fee ? `<div class="sec"><h2>Résultat</h2></div><div class="kpis">${tr.rank ? `<div class="kpi"><b>${tr.rank}${tr.players ? '/' + tr.players : ''}</b><span>classement final</span></div>` : ''}<div class="kpi"><b>${money(pv)}</b><span>valeur des lots</span></div><div class="kpi"><b>${money(pv - (+tr.fee || 0), {sign:true})}</b><span>bilan (inscription ${money(+tr.fee || 0)})</span></div></div>
   ${prizes.length ? `<div class="list" style="margin-top:8px">${prizes.map(p => `<div class="li"><span class="t"><b>${esc(p.n)}</b></span><span class="v">${money(+p.v || 0)}</span></div>`).join('')}</div>` : ''}` : ''}`;
 };
@@ -91,11 +101,11 @@ App.act.tRound = el => {
   const seg = (k, opts, cls='') => `<div class="seg ${cls}" data-k="${k}">${opts.map(([v, l, c]) => `<button type="button" data-v="${v}" class="${r[k] === v ? 'on' : ''} ${c || ''}">${l}</button>`).join('')}</div>`;
   App.modal(`<h2>${t('Ronde')} ${i >= 0 ? i + 1 : (tr.rounds || []).length + 1}</h2><form id="rF" class="form">
   <div class="full"><b style="font-size:14px">Résultat</b><br>${seg('r', [['W','Victoire','W'],['L','Défaite','L'],['D','Nul','D']], 'res3')}</div>
-  <label class="full">Deck / leader adverse<input name="od" value="${esc(r.od || '')}" list="odL" maxlength="60" placeholder="ex. Enel, Dragapult ex, Snake-Eye…"><datalist id="odL">${known.map(x => `<option>${esc(x)}</option>`).join('')}</datalist></label>
+  <label class="full">${tr.g === 'onepiece' ? 'Leader adverse' : 'Deck / leader adverse'}<input name="od" value="${esc(r.od || '')}" list="odL" maxlength="80" autocomplete="off" placeholder="${tr.g === 'onepiece' ? 'Tape le nom du leader…' : 'ex. Dragapult ex, Snake-Eye…'}"><datalist id="odL">${known.map(x => `<option>${esc(x)}</option>`).join('')}${leaderOpts(tr.g)}</datalist></label>
   <label>Adversaire (optionnel)<input name="opp" value="${esc(r.opp || '')}" maxlength="40"></label>
   <label>Score (BO3)<input name="s" value="${esc(r.s || '')}" maxlength="7" placeholder="2-1"></label>
   <div><b style="font-size:14px">J’ai commencé</b><br>${seg('fs', [['F','Premier'],['S','Second']])}</div>
-  <div><b style="font-size:14px">Jet de dé</b><br>${seg('dice', [['W','Gagné'],['L','Perdu']])}</div>
+  <div><b style="font-size:14px">${DICE} Jet de dé</b><br>${seg('dice', [['W','Gagné'],['L','Perdu']])}</div>
   <label class="full">Commentaire<textarea name="note" rows="3" placeholder="ex. il a sorti un counter au dernier tour, mulligan raté…">${esc(r.note || '')}</textarea></label>
   <div class="row full"><button class="b p">${t('Enregistrer')}</button>${i >= 0 ? `<button type="button" class="b d" id="rDel">${t('Supprimer')}</button>` : ''}</div></form>`);
   $$('#rF .seg').forEach(sg => sg.querySelectorAll('button').forEach(b => b.onclick = () => { const k = sg.dataset.k; r[k] = r[k] === b.dataset.v ? '' : b.dataset.v; sg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === r[k])); }));
@@ -106,19 +116,31 @@ App.act.tRound = el => {
     App.close(); await App.saveTour(nt); App.rerender(); App.toast('Ronde enregistrée'); };
   if (i >= 0) $('#rDel').onclick = async () => { const nt = {...curT(), rounds:(curT().rounds || []).filter((_, j) => j !== i)}; App.close(); await App.saveTour(nt); App.rerender(); };
 };
-App.act.tFinish = () => {
-  const tr = curT(); let prizes = (tr.prizes || []).map(p => ({...p}));
+App.act.tFinish = () => openFinish(curT());
+App.tFinishReopen = (tr, prizes, won, st) => openFinish(tr, prizes, won, st);
+function openFinish(tr, prizes0, won0, st0){
+  let prizes = prizes0 || (tr.prizes || []).map(p => ({...p}));
   const draw = () => { $('#pzL').innerHTML = prizes.map((p, i) => `<div class="row" style="flex-wrap:nowrap"><input value="${esc(p.n)}" data-i="${i}" data-k="n" placeholder="ex. 3 boosters OP10, playmat" style="flex:2"><input type="number" min="0" step="0.5" value="${p.v ?? ''}" data-i="${i}" data-k="v" placeholder="€" style="flex:1"><button type="button" class="b s d" data-rm="${i}" aria-label="retirer">×</button></div>`).join('');
     $$('#pzL input').forEach(inp => inp.oninput = () => prizes[inp.dataset.i][inp.dataset.k] = inp.dataset.k === 'v' ? (inp.value === '' ? null : +inp.value) : inp.value);
     $$('#pzL [data-rm]').forEach(b => b.onclick = () => { prizes.splice(+b.dataset.rm, 1); draw(); }); };
-  App.modal(`<h2>Classement et lots</h2><form id="fnF" class="form"><label>Classement final<input name="rank" type="number" min="1" value="${tr.rank ?? ''}"></label><label>Nombre de joueurs<input name="players" type="number" min="1" value="${tr.players ?? ''}"></label><label>Inscription (€)<input name="fee" type="number" min="0" step="0.5" value="${tr.fee ?? ''}"></label>
-  <div class="full"><b style="font-size:14px">Lots gagnés (boosters, promos, playmats…)</b><div id="pzL" style="display:grid;gap:6px;margin:6px 0"></div><button type="button" class="b s" id="pzA">+ Lot</button></div>
+  let won = won0 !== undefined ? won0 : tr.won ?? (tr.rank === 1 ? true : null);
+  App.modal(`<h2>${tr.done ? 'Résultat et lots' : 'Fin du tournoi'}</h2><form id="fnF" class="form"><div class="full"><b style="font-size:14px">As-tu gagné le tournoi ?</b><br><div class="seg" id="fnW"><button type="button" data-v="1" class="${won === true ? 'on' : ''}">🏆 Oui</button><button type="button" data-v="0" class="${won === false ? 'on' : ''}">Non</button></div></div><label>Classement final<input name="rank" type="number" min="1" value="${tr.rank ?? ''}"></label><label>Nombre de joueurs<input name="players" type="number" min="1" value="${tr.players ?? ''}"></label><label>Inscription (€)<input name="fee" type="number" min="0" step="0.5" value="${tr.fee ?? ''}"></label>
+  <div class="full"><b style="font-size:14px">Lots gagnés (boosters, promos, playmats…)</b><div id="pzL" style="display:grid;gap:6px;margin:6px 0"></div><div class="row"><button type="button" class="b s" id="pzA">+ Lot</button><button type="button" class="b s" id="pzC">+ Carte du catalogue</button><button type="button" class="b s" id="pzS">+ Booster / produit scellé</button></div>
+  <label class="row" style="font-weight:600;margin-top:8px"><input type="checkbox" name="addc" checked style="width:22px;min-height:22px"> Ajouter les cartes et produits du catalogue à ma collection</label></div>
   <button class="b p full">${t('Enregistrer')}</button></form>`);
   draw(); $('#pzA').onclick = () => { prizes.push({n:'', v:null}); draw(); };
+  $$('#fnW button').forEach(b => b.onclick = () => { won = b.dataset.v === '1'; $$('#fnW button').forEach(x => x.classList.toggle('on', x === b)); if (won && !$('#fnF [name=rank]').value) $('#fnF [name=rank]').value = 1; });
+  const fromCat = async sealed => { const st = {rank:$('#fnF [name=rank]').value, players:$('#fnF [name=players]').value, fee:$('#fnF [name=fee]').value};
+    const r = await App.pickCard(tr.g, {title:sealed ? 'Produit gagné' : 'Carte gagnée', sealed}); if (r && r.c) prizes.push({n:r.c.n, v:App.basePrice(r.g, r.c.id) ?? null, g:r.g, p:r.c.id}); openFinish(tr, prizes, won, st); };
+  $('#pzC').onclick = () => fromCat(false); $('#pzS').onclick = () => fromCat(true);
   $('#fnF').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); const n = k => f.get(k) === '' ? null : +f.get(k);
-    const nt = {...curT(), rank:n('rank'), players:n('players'), fee:n('fee'), prizes:prizes.filter(p => p.n), done:true}; Object.keys(nt).forEach(k => nt[k] == null && delete nt[k]);
-    App.close(); await App.saveTour(nt); App.rerender(); App.updateSummary && App.updateSummary(); };
-};
+    const nt = {...curT(), rank:n('rank'), players:n('players'), fee:n('fee'), prizes:prizes.filter(p => p.n), done:true, won:won ?? (n('rank') === 1)}; Object.keys(nt).forEach(k => nt[k] == null && delete nt[k]);
+    const toAdd = f.get('addc') ? nt.prizes.filter(p => p.p && !p.added) : [];
+    for (const p of toAdd) { await App.loadCat(p.g).catch(() => {}); const c = App.card(p.g, p.p); if (!c) continue;
+      await App.saveLine(p.g, c.e, App.rid(), {p:c.id, n:c.n, q:1, l:S.prof?.deflang || 'FR', c:'NM', f:'Normale', d:today(), ts:Date.now(), s:c.s ? 1 : 0, src:'Lot : ' + (nt.name || nt.type || 'tournoi')}); p.added = 1; }
+    App.close(); await App.saveTour(nt); App.rerender(); App.updateSummary && App.updateSummary(); if (toAdd.length) App.toast(toAdd.length + ' lot(s) ajouté(s) à ta collection'); };
+  if (st0) ['rank', 'players', 'fee'].forEach(k => { $('#fnF [name=' + k + ']').value = st0[k]; });
+}
 
 /* ---------- partage en image ---------- */
 App.act.tShare = async () => {

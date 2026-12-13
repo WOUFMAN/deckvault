@@ -3,8 +3,19 @@
 const {$, $$, esc, t, money, GAMES, sum, today, norm} = App; const S = App.S; const Store = App.Store;
 S.fr = {}; S.sub.so = S.sub.so || 'feed'; S.sub.lb = S.sub.lb || 'wr';
 const COLORS = ['#d4213d','#1f5fd6','#13885a','#7a35c9','#e08a00','#0b8a7f','#c2662d','#6b3fa0'];
-const avatar = (p, id) => { let h = 0; for (const ch of String(id || p?.pseudo || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return `<span class="avt" style="background:${COLORS[h % COLORS.length]}">${esc((p?.pseudo || '?').slice(0, 1).toUpperCase())}</span>`; };
+const avatar = (p, id) => { if (p?.pp && /^data:image\/(jpeg|png|webp);base64,/.test(p.pp)) return `<img class="avt" src="${p.pp}" alt="">`;
+  let h = 0; for (const ch of String(id || p?.pseudo || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return `<span class="avt" style="background:${COLORS[h % COLORS.length]}">${esc((p?.pseudo || '?').slice(0, 1).toUpperCase())}</span>`; };
 App.avatar = avatar;
+
+/* ---------- amitié réciproque : on est amis quand chacun a ajouté l'autre ---------- */
+App.loadFans = async (force) => {
+  if (Store.local) { S.fans = new Map(); return S.fans; }
+  if (S.fans && !force && Date.now() - S.fansT < 60000) return S.fans;
+  try { const fans = await Store.list('u', {where:[['friends', 'array-contains', S.me]]}); S.fans = new Map(fans.filter(f => f.id !== S.me).map(f => [f.id, f])); S.fansT = Date.now(); } catch { S.fans = S.fans || new Map(); }
+  return S.fans; };
+App.friendIds = () => (S.prof?.friends || []).filter(id => S.fans?.has(id));
+App.isFriend = id => (S.prof?.friends || []).includes(id) && !!S.fans?.has(id);
+App.requests = () => [...(S.fans?.values() || [])].filter(f => !(S.prof?.friends || []).includes(f.id) && !(S.prof?.declined || []).includes(f.id));
 
 /* ---------- données des amis (lecture, cache 2 min) ---------- */
 App.friendData = async (uid, full) => {
@@ -28,12 +39,12 @@ App.views.social = () => {
   if (tab === 'feed') { body = '<div id="feedL" class="list feed"><div class="empty">Chargement…</div></div>'; App.onDraw(() => App.fillFeed($('#feedL'), 40)); }
   if (tab === 'friends') { body = `<div class="g2" style="align-items:start"><div class="card"><h3>Mon code ami</h3><div style="font-size:34px;font-weight:900;letter-spacing:.08em">${esc(p.code || '…')}</div><p class="mute" style="font-size:14px">Tes amis le tapent ci-dessous, ou scannent ce QR code avec l’appareil photo de leur téléphone.</p><div class="qr" id="myQr"></div></div>
     <div class="card"><h3>Ajouter un ami</h3><form id="afF" class="form"><label class="full">Code ami ou pseudo<input name="q" required maxlength="24" autocapitalize="characters" placeholder="ex. K7M2QX"></label><button class="b p full">Ajouter</button></form><p id="afE" class="mute"></p></div></div>
-    <div class="sec"><h2>Mes amis (${(p.friends || []).length})</h2></div><div id="frL" class="list"><div class="empty">Chargement…</div></div>`;
+    <div class="sec"><h2>Mes amis</h2></div><div id="frL" class="list"><div class="empty">Chargement…</div></div>`;
     App.onDraw(() => { drawQr(); bindAdd(); fillFriends(); }); }
   if (tab === 'trades') body = tradesView();
   if (tab === 'groups') { body = `<div class="row" style="margin-bottom:10px"><button class="b p" data-act="grNew">+ Créer un groupe</button><button class="b" data-act="grJoin">Rejoindre avec un code</button></div><div class="list">${Object.values(S.groups).map(gr => `<a class="li" href="#groupe-${esc(gr.id)}" style="text-decoration:none"><span class="t"><b>${esc(gr.name)}</b><small>${(gr.members || []).length} membres · code ${esc(gr.code)}</small></span></a>`).join('') || '<div class="empty">Crée un groupe pour ta boutique ou ta team et compare-vous dans un classement interne.</div>'}</div>`; }
   if (tab === 'lb') { body = `<div class="seg" style="margin-bottom:10px">${[['wr','Winrate'],['tours','Tournois'],['wins','Tournois gagnés'],['val','Collection'],['ach','Succès']].map(([k, l]) => `<button class="${S.sub.lb === k ? 'on' : ''}" data-act="lbM" data-m="${k}">${l}</button>`).join('')}</div><div id="lbL" class="list"><div class="empty">Chargement…</div></div>`;
-    App.onDraw(async () => { const ids = [S.me, ...(p.friends || [])]; const ps = await Promise.all(ids.map(id => id === S.me ? {...S.prof, id} : Store.get(App.uPath(id)).then(x => x && {...x, id})));
+    App.onDraw(async () => { await App.loadFans(); const ids = [S.me, ...App.friendIds()]; const ps = await Promise.all(ids.map(id => id === S.me ? {...S.prof, id} : Store.get(App.uPath(id)).then(x => x && {...x, id})));
       const el = $('#lbL'); if (el) el.innerHTML = leaderboard(ps.filter(Boolean), S.sub.lb); }); }
   return `<h1>${t('Social')}</h1><div class="tabs">${tabs}</div>${body}`;
 };
@@ -52,18 +63,26 @@ function bindAdd(){ const f = $('#afF'); if (!f) return; f.onsubmit = async e =>
   let u = /^[A-Z0-9]{6}$/i.test(q) ? await byCode(q) : null; if (!u) u = (await Store.list('u', {where:[['pl', '==', norm(q)]]}))[0];
   if (!u) { $('#afE').textContent = 'Aucun joueur trouvé avec ce code ou ce pseudo.'; return; }
   await addFriend(u.id, u.pseudo); $('#afE').textContent = ''; f.reset(); }; }
-async function addFriend(id, ps){ if (id === S.me) return App.toast('C’est toi !'); const fr = S.prof.friends || []; if (fr.includes(id)) return App.toast('Déjà dans tes amis');
-  await App.saveProf({friends:[...fr, id]}); App.toast((ps || 'Ami') + ' ajouté !'); App.rerender(); }
+async function addFriend(id, ps){ if (id === S.me) return App.toast('C’est toi !'); const fr = S.prof.friends || []; if (fr.includes(id)) return App.toast(App.isFriend(id) ? 'Déjà dans tes amis' : 'Demande déjà envoyée');
+  await App.loadFans(true); const back = S.fans.has(id);
+  await App.saveProf({friends:[...fr, id], declined:(S.prof.declined || []).filter(x => x !== id)});
+  App.toast(back ? (ps || 'Ami') + ' est maintenant ton ami !' : 'Demande envoyée à ' + (ps || 'ce joueur') + ' : il doit l’accepter'); App.rerender(); App.notifs && App.notifs(); }
+App.act.frDecline = async el => { const id = el.dataset.id; await App.saveProf({declined:[...new Set([...(S.prof.declined || []), id])]}); App.toast('Demande refusée'); App.close(); App.rerender(); App.notifs && App.notifs(); };
+App.act.frRemove = async el => { if (!await App.confirm('Retirer cet ami (ou annuler la demande) ?', 'Retirer')) return; await App.saveProf({friends:(S.prof.friends || []).filter(x => x !== el.dataset.id)}); App.rerender(); };
 App.act.addFriendCode = async el => { const u = await byCode(el.dataset.code); if (u) await addFriend(u.id, u.pseudo); App.close(); App.notifs(); };
-async function fillFriends(){ const el = $('#frL'); if (!el) return; const ids = S.prof?.friends || [];
-  if (!ids.length) { el.innerHTML = '<div class="empty">Ajoute tes potes avec leur code ami.</div>'; return; }
-  const ps = await Promise.all(ids.map(id => Store.get(App.uPath(id)).then(p => p && {...p, id}).catch(() => null)));
-  el.innerHTML = ps.filter(Boolean).map(p => `<a class="li" href="#joueur-${esc(p.code)}" style="text-decoration:none">${avatar(p, p.id)}<span class="t"><b>${esc(p.pseudo || '?')}</b><small>${(p.games || []).map(g => GAMES[g]?.short).filter(Boolean).join(' · ')} · ${p.sum?.tours || 0} tournois${p.privacy?.showValue === false ? '' : ' · ' + money(p.sum?.val || 0, {round:true})}</small></span></a>`).join(''); }
+async function fillFriends(){ const el = $('#frL'); if (!el) return; await App.loadFans(true); const ids = S.prof?.friends || [];
+  const reqs = App.requests();
+  const ps = await Promise.all(ids.map(id => S.fans.get(id) || Store.get(App.uPath(id)).then(p => p && {...p, id}).catch(() => null)));
+  const row = (p, extra) => `<div class="li">${avatar(p, p.id)}<a class="t" href="#joueur-${esc(p.code)}" style="text-decoration:none;color:inherit"><b>${esc(p.pseudo || '?')}</b><small>${extra}</small></a>`;
+  const fr = ps.filter(p => p && S.fans.has(p.id)), sent = ps.filter(p => p && !S.fans.has(p.id));
+  el.innerHTML = (reqs.length ? `<h3 style="margin:4px 0 8px">Demandes reçues</h3>${reqs.map(p => row(p, 'veut t’ajouter en ami') + `<button class="b s p" data-act="addFriendCode" data-code="${esc(p.code)}">Accepter</button><button class="b s" data-act="frDecline" data-id="${esc(p.id)}">Refuser</button></div>`).join('')}<h3 style="margin:14px 0 8px">Mes amis</h3>` : '')
+    + (fr.map(p => row(p, `${(p.games || []).map(g => GAMES[g]?.short).filter(Boolean).join(' · ')} · ${p.sum?.tours || 0} tournois${p.privacy?.showValue === false ? '' : ' · ' + money(p.sum?.val || 0, {round:true})}`) + '</div>').join('') || '<div class="empty">Ajoute tes potes avec leur code ami. Ils devront accepter ta demande.</div>')
+    + (sent.length ? `<h3 style="margin:14px 0 8px">Demandes envoyées</h3>${sent.map(p => row(p, 'en attente de sa réponse') + `<button class="b s" data-act="frRemove" data-id="${esc(p.id)}">Annuler</button></div>`).join('')}` : ''); }
 
 /* ---------- fil d'actu ---------- */
 App.fillFeed = async (el, n) => {
   if (!el) return; if (Store.local) { el.innerHTML = '<div class="empty">Le fil d’actu s’active une fois l’appli en ligne.</div>'; return; }
-  const ids = S.prof?.friends || []; if (!ids.length) { el.innerHTML = '<div class="empty">Ajoute des amis pour suivre leurs tournois et leurs nouvelles cartes. <a href="#social" data-act="soTab" data-t="friends">Ajouter un ami</a></div>'; return; }
+  await App.loadFans(); const ids = App.friendIds(); if (!ids.length) { el.innerHTML = '<div class="empty">Ajoute des amis pour suivre leurs tournois et leurs nouvelles cartes. <a href="#social" data-act="soTab" data-t="friends">Ajouter un ami</a></div>'; return; }
   const items = [];
   await Promise.all(ids.map(async id => { try { const d = await App.friendData(id, true); const p = d.prof; if (!p) return;
     if (p.privacy?.showTours !== false) d.tours.filter(x => x.type !== 'Playtest' && (x.rounds || []).length).forEach(x => items.push({d:x.date, p, id, html:`a joué <b>${esc(x.name || x.type)}</b> (${esc(GAMES[x.g]?.name || '')}) avec ${esc(x.deckName || 'un deck')} : ${App.rec(x)}${x.rank ? `, ${x.rank}${x.rank === 1 ? 'er 🏆' : 'e'}${x.players ? ' sur ' + x.players : ''}` : ''}`}));
@@ -79,7 +98,7 @@ App.fillFeed = async (el, n) => {
 /* ---------- lien QR : #ami-CODE ---------- */
 App.views.ami = () => { App.onDraw(async () => { const u = await byCode(S.arg); const el = $('#amiB'); if (!el) return;
   if (!u) { el.innerHTML = '<div class="empty">Code ami inconnu.</div>'; return; }
-  el.innerHTML = `<div class="card" style="text-align:center"><div style="display:flex;justify-content:center">${avatar(u, u.id)}</div><h2 style="margin-top:8px">${esc(u.pseudo)}</h2>${(S.prof?.friends || []).includes(u.id) ? '<p>Déjà dans tes amis.</p>' : `<button class="b p" data-act="addFriendCode" data-code="${esc(u.code)}">Ajouter en ami</button>`} <a class="b" href="#joueur-${esc(u.code)}">Voir son profil</a></div>`; });
+  el.innerHTML = `<div class="card" style="text-align:center"><div style="display:flex;justify-content:center">${avatar(u, u.id)}</div><h2 style="margin-top:8px">${esc(u.pseudo)}</h2>${(S.prof?.friends || []).includes(u.id) ? '<p>Demande déjà envoyée ou déjà amis.</p>' : `<button class="b p" data-act="addFriendCode" data-code="${esc(u.code)}">Ajouter en ami</button>`}</div>`; });
   return `<h1>Ajouter un ami</h1><div id="amiB"><div class="empty">Recherche…</div></div>`; };
 
 /* ---------- profil d'un joueur : #joueur-CODE ---------- */
@@ -89,12 +108,14 @@ async function drawPlayer(){
   const el = $('#plB'); if (!el) return; let u;
   if (S.prof?.code === S.arg) u = {...S.prof, id:S.me}; else u = await byCode(S.arg);
   if (!u) { el.innerHTML = '<div class="empty">Joueur introuvable.</div>'; return; }
-  const me = u.id === S.me;
+  const me = u.id === S.me; await App.loadFans();
+  if (!me && !App.isFriend(u.id)) { const sent = (S.prof?.friends || []).includes(u.id), asked = S.fans.has(u.id);
+    el.innerHTML = `<div class="card" style="text-align:center"><div style="display:flex;justify-content:center">${avatar(u, u.id)}</div><h2 style="margin-top:8px">${esc(u.pseudo)}</h2><p class="mute">Son profil, sa collection et ses decks sont visibles une fois que vous êtes amis.</p>${sent ? '<p><b>Demande envoyée</b>, en attente de sa réponse.</p>' : `<button class="b p" data-act="addFriendCode" data-code="${esc(u.code)}">${asked ? 'Accepter sa demande' : 'Demander en ami'}</button>`}</div>`; return; }
   const d = me ? {prof:S.prof, tours:Object.values(S.tours), lines:App.lines(), wish:Object.values(S.wish), decks:Object.values(S.decks)} : await App.friendData(u.id, true);
   const pv = u.privacy || {}; const gs = [...new Set((d.lines || []).map(l => l.g))]; for (const g of gs) await App.loadCat(g).catch(() => {});
   const val = sum((d.lines || []).map(l => (App.unit(l.g, l) || 0) * (l.q || 0)));
   const st = App.tourStats(d.tours || [], {});
-  const isFriend = (S.prof?.friends || []).includes(u.id);
+  const isFriend = App.isFriend(u.id);
   // correspondances
   const myWish = Object.values(S.wish).flatMap(w => Object.values(w.items || {}).map(x => ({...x, g:w.g})));
   const theirWish = (d.wish || []).flatMap(w => Object.values(w.items || {}).map(x => ({...x, g:w.g})));
@@ -107,10 +128,15 @@ async function drawPlayer(){
   const lineL = ls => `<div class="list">${ls.slice(0, 300).map(l => { const c = App.card(l.g, l.p); return `<button class="li" data-act="cardInfo" data-g="${l.g}" data-p="${l.p}">${App.thumb(l.g, l.p, c?.n || l.n, 'sm', l.l) || App.gdot(l.g)}<span class="t"><b>${l.q > 1 ? l.q + '× ' : ''}${esc(c?.n || l.n)}</b><small>${esc(c ? App.expName(l.g, c.e) : '')} · ${esc(l.l || '')} ${esc(l.c || '')}</small></span><span class="v">${pv.showValue === false && !me ? '' : money(App.unit(l.g, l))}</span></button>`; }).join('') || '<div class="empty">Rien ici.</div>'}</div>`;
   let body = '';
   if (tab === 'res') body = `<div class="list">${(d.tours || []).filter(x => x.type !== 'Playtest').sort((a, b) => (b.date || '').localeCompare(a.date || '')).map(x => `<div class="li">${App.gdot(x.g)}<span class="t"><b>${esc(x.name || x.type)}</b><small>${App.fmtDate(x.date)} · ${esc(x.deckName || '')}</small></span><span class="v">${App.rec(x)}${x.rank ? `<small class="mute" style="display:block">${x.rank}${x.players ? '/' + x.players : ''}</small>` : ''}</span></div>`).join('') || '<div class="empty">Aucun tournoi.</div>'}</div>`;
-  if (tab === 'coll') body = lineL((d.lines || []).slice().sort((a, b) => (App.unit(b.g, b) || 0) * b.q - (App.unit(a.g, a) || 0) * a.q));
+  if (tab === 'coll') { S._fcoll = {lines:d.lines || [], pv, me}; const gl = [...new Set((d.lines || []).map(l => l.g))];
+    body = `<div class="filters" style="margin-top:4px"><div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="search" id="fcQ" placeholder="Filtrer sa collection" value="${esc(S.sub.fq || '')}"></div>
+    <label>Jeu<select id="fcG"><option value="">Tous</option>${gl.map(g => `<option value="${g}" ${S.sub.fg === g ? 'selected' : ''}>${esc(GAMES[g]?.name || g)}</option>`).join('')}</select></label>
+    <label>Trier<select id="fcS">${[['val','Valeur'],['name','Nom'],['date','Ajout récent'],['set','Extension']].map(([k, l]) => `<option value="${k}" ${(S.sub.fs || 'val') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <div class="seg" style="align-self:end"><button class="${S.sub.cv !== 'list' ? 'on' : ''}" data-act="fcView" data-v="grid">Grille</button><button class="${S.sub.cv === 'list' ? 'on' : ''}" data-act="fcView" data-v="list">Liste</button></div></div><div id="fcL"></div>`;
+    App.onDraw(drawFColl); }
   if (tab === 'wish') body = `<div class="list">${theirWish.map(w => { const c = App.card(w.g, w.p); return `<button class="li" data-act="cardInfo" data-g="${w.g}" data-p="${w.p}">${App.gdot(w.g)}<span class="t"><b>${w.q > 1 ? w.q + '× ' : ''}${esc(c?.n || w.n)}</b><small>${esc(c ? App.expName(w.g, c.e) : '')}</small></span><span class="v">${money(App.basePrice(w.g, w.p))}</span></button>`; }).join('') || '<div class="empty">Wishlist vide.</div>'}</div>`;
   if (tab === 'trade') body = lineL(theirTrade);
-  if (tab === 'decks') body = `<div class="list">${(d.decks || []).map(dk => `<div class="li">${App.gdot(dk.g)}<span class="t"><b>${esc(dk.name)}</b><small>${esc(GAMES[dk.g]?.name || '')} · ${esc(dk.fmt || '')} · ${sum((dk.cards || []).map(c => c.q))} cartes</small></span><button class="b s" data-act="copyDeck" data-uid="${esc(u.id)}" data-id="${esc(dk.id)}">Copier</button></div>`).join('') || '<div class="empty">Aucun deck.</div>'}</div>`;
+  if (tab === 'decks') body = `<div class="list">${(d.decks || []).map(dk => `<div class="li">${App.gdot(dk.g)}<span class="t"><b>${esc(dk.name)}</b><small>${esc(GAMES[dk.g]?.name || '')} · ${esc(dk.fmt || '')} · ${sum((dk.cards || []).map(c => c.q))} cartes</small></span><button class="b s p" data-act="viewDeck" data-uid="${esc(u.id)}" data-id="${esc(dk.id)}">Voir</button><button class="b s" data-act="copyDeck" data-uid="${esc(u.id)}" data-id="${esc(dk.id)}">Copier</button></div>`).join('') || '<div class="empty">Aucun deck.</div>'}</div>`;
   el.innerHTML = `<div class="hero" style="margin-top:0;border-radius:var(--r);margin-left:0;margin-right:0"><div class="row">${avatar(u, u.id)}<div><h1 style="margin:0">${esc(u.pseudo)}</h1><small>${(u.games || []).map(g => GAMES[g]?.name).filter(Boolean).join(' · ')}</small></div></div>
   <div class="row" style="margin-top:12px;gap:18px">${pv.showValue === false && !me ? '' : `<div><div class="big" style="font-size:30px">${money(val, {round:true})}</div><small>collection</small></div>`}<div><div class="big" style="font-size:30px">${st.m ? st.wr + ' %' : '–'}</div><small>${st.m} matchs</small></div><div><div class="big" style="font-size:30px">${st.tours}</div><small>tournois · ${st.firsts} gagnés</small></div></div></div>
   ${me ? '' : `<div class="row" style="margin:12px 0">${isFriend ? '' : `<button class="b p" data-act="addFriendCode" data-code="${esc(u.code)}">Ajouter en ami</button>`}<button class="b p" data-act="newTrade" data-uid="${esc(u.id)}">${t('Proposer un échange')}</button></div>
@@ -119,7 +145,29 @@ async function drawPlayer(){
   <div class="tabs" style="margin-top:12px">${tabs.map(([k, l]) => `<button class="tab ${k === tab ? 'on' : ''}" data-act="jTab" data-t="${k}">${l}</button>`).join('')}</div>${body}`;
 }
 App.act.jTab = el => { S.sub.jt = el.dataset.t; drawPlayer(); };
-App.act.copyDeck = async el => { const d = (await App.friendData(el.dataset.uid, true)).decks.find(x => x.id === el.dataset.id); if (!d) return;
+function drawFColl(){ const el = $('#fcL'); const F = S._fcoll; if (!el || !F) return;
+  const bind = () => { const q = $('#fcQ'), g = $('#fcG'), so = $('#fcS'); if (q && !q.dataset.b) { q.dataset.b = 1; q.oninput = App.debounce(() => { S.sub.fq = q.value; drawFColl(); }, 200); g.onchange = () => { S.sub.fg = g.value; drawFColl(); }; so.onchange = () => { S.sub.fs = so.value; drawFColl(); }; } };
+  bind(); const q = norm(S.sub.fq || '');
+  let L = F.lines.filter(l => !l.s && (!S.sub.fg || l.g === S.sub.fg) && (!q || norm((App.card(l.g, l.p)?.n || l.n) + ' ' + App.setOf(l.g, l.p, l.e)).includes(q)));
+  const val = l => (App.unit(l.g, l) || 0) * (l.q || 0);
+  L.sort({val:(a, b) => val(b) - val(a), name:(a, b) => (App.card(a.g, a.p)?.n || a.n || '').localeCompare(App.card(b.g, b.p)?.n || b.n || ''), date:(a, b) => (b.ts || 0) - (a.ts || 0) || (b.d || '').localeCompare(a.d || '') || String(b.lid).localeCompare(String(a.lid)), set:(a, b) => (b.e - a.e) || (a.n || '').localeCompare(b.n || '')}[S.sub.fs || 'val']);
+  const showV = F.me || F.pv.showValue !== false; L = L.slice(0, 400);
+  const grid = S.sub.cv !== 'list' && !S.prof?.noImg;
+  el.className = grid ? 'cgrid' : 'list';
+  el.innerHTML = L.map(l => { const c = App.card(l.g, l.p); const nm = c?.n || l.n; const u = App.unit(l.g, l);
+    return grid ? `<button class="ccard" data-act="cardInfo" data-g="${l.g}" data-p="${l.p}">${App.thumb(l.g, l.p, nm, '', l.l)}${l.q > 1 ? `<span class="qty">×${l.q}</span>` : ''}<b>${esc(App.baseName(nm))}</b><small class="mute">${esc(App.setOf(l.g, l.p, l.e))}${l.l && l.l !== 'FR' ? ' · ' + esc(l.l) : ''}</small><span class="val">${showV ? money(u == null ? null : u * l.q) : ''}${showV && l.q > 1 && u != null ? `<small>${money(u)} /u</small>` : ''}</span></button>`
+      : `<button class="li" data-act="cardInfo" data-g="${l.g}" data-p="${l.p}">${App.thumb(l.g, l.p, nm, 'sm', l.l) || App.gdot(l.g)}<span class="t"><b>${l.q > 1 ? l.q + '× ' : ''}${esc(nm)}</b><small>${esc(App.setOf(l.g, l.p, l.e))} · ${esc(l.l || '')} ${esc(l.c || '')}</small></span><span class="v">${showV ? money(u == null ? null : u * l.q) : ''}${showV && l.q > 1 && u != null ? `<small class="mute" style="display:block">${money(u)} /u</small>` : ''}</span></button>`; }).join('') || '<div class="empty" style="grid-column:1/-1">Aucune carte.</div>';
+}
+App.act.fcView = el => { S.sub.cv = el.dataset.v; App.LS.set('dv_cview', S.sub.cv); $$('[data-act=fcView]').forEach(b => b.classList.toggle('on', b === el)); drawFColl(); };
+/* decklist d'un ami : affichage direct */
+App.act.viewDeck = async el => { const fd = el.dataset.uid === S.me ? {decks:Object.values(S.decks)} : await App.friendData(el.dataset.uid, true); const d = (fd.decks || []).find(x => x.id === el.dataset.id); if (!d) return;
+  await App.loadCat(d.g).catch(() => {}); const G = GAMES[d.g];
+  const zones = G.zones.map(z => { const cs = (d.cards || []).filter(c => c.z === z); if (!cs.length) return '';
+    return `<h3 style="margin:12px 0 6px">${App.ZONES[z]} <span class="mute">(${sum(cs.map(c => c.q))})</span></h3><div class="cgrid dkv">${cs.map(c => `<button class="ccard" data-act="cardInfo" data-g="${d.g}" data-p="${c.p}">${App.thumb(d.g, c.p, c.n)}${c.q > 1 ? `<span class="qty">×${c.q}</span>` : ''}<b>${esc(App.baseName(c.n))}</b><small class="mute">${esc(App.cardCode(App.card(d.g, c.p) || c) || '')}</small></button>`).join('')}</div>`; }).join('');
+  const val = sum((d.cards || []).map(c => (App.basePrice(d.g, c.p) || 0) * c.q));
+  App.modal(`<h2>${esc(d.name)}</h2><p class="mute">${esc(G.name)} · ${esc(d.fmt || '')} · ${sum((d.cards || []).map(c => c.q))} cartes · valeur ${money(val)}</p>
+  <div class="row"><button class="b p" data-act="copyDeck" data-uid="${esc(el.dataset.uid)}" data-id="${esc(d.id)}">Copier dans mes decks</button></div>${zones}${d.notes ? `<h3 style="margin-top:14px">Notes</h3><p style="white-space:pre-wrap">${esc(d.notes)}</p>` : ''}`); };
+App.act.copyDeck = async el => { App.close(); const d = (await App.friendData(el.dataset.uid, true)).decks.find(x => x.id === el.dataset.id); if (!d) return;
   const nd = {...d, id:App.rid(), name:d.name + ' (copie)', versions:[], created:today(), upd:new Date().toISOString()}; await App.saveDeck(nd); App.toast('Deck copié dans tes decks'); App.go('deck-' + nd.id); };
 
 /* ---------- échanges ---------- */

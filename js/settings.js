@@ -7,7 +7,8 @@ App.views.profil = () => {
   const p = S.prof || {}; const pv = p.privacy || {}; const ach = App.achievements(); const cc = p.ccoef || App.CCOEF; const lc = p.lcoef || {};
   const tog = (k, l) => `<label class="row" style="font-weight:600;min-height:40px"><input type="checkbox" data-chg="pPriv" data-k="${k}" ${pv[k] !== false ? 'checked' : ''} style="width:22px;min-height:22px"> ${l}</label>`;
   const push = 'PushManager' in window && (window.DV_CONFIG || {}).vapid;
-  return `<div class="row">${App.avatar(p, S.me)}<div><h1 style="margin:0">${esc(p.pseudo || 'Mon profil')}</h1><small class="mute">${Store.email ? esc(Store.email) + ' · ' : ''}code ami <b>${esc(p.code || '')}</b></small></div></div>
+  return `<div class="row"><label class="ppw" title="Changer ma photo de profil">${App.avatar(p, S.me)}<input type="file" accept="image/*" data-chg="pPic" hidden><span class="ppe">✎</span></label><div><h1 style="margin:0">${esc(p.pseudo || 'Mon profil')}</h1><small class="mute">${Store.email ? esc(Store.email) + ' · ' : ''}code ami <b>${esc(p.code || '')}</b></small></div></div>
+  <div class="row" style="margin-top:8px"><label class="b s" style="cursor:pointer">Changer ma photo de profil<input type="file" accept="image/*" data-chg="pPic" hidden></label>${p.pp ? '<button class="b s" data-act="pPicDel">Retirer la photo</button>' : ''}</div>
   <div class="sec"><h2>${t('Succès')} <span class="mute">${ach.filter(a => a.on).length}/${ach.length}</span></h2></div>
   <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">${ach.map(a => `<div class="badge ${a.on ? 'on' : ''}"><span class="med">${a.on ? '★' : '☆'}</span><b style="font-size:14px">${esc(a.n)}</b><small>${esc(a.d)}</small></div>`).join('')}</div>
 
@@ -99,3 +100,12 @@ App.act.pushOn = async () => {
   } catch (e) { App.toast('Impossible d’activer : ' + (e.message || e)); } };
 App.act.pushOff = async () => { try { const reg = await navigator.serviceWorker.ready; const s = await reg.pushManager.getSubscription(); if (s) await s.unsubscribe(); } catch {} await App.saveMeta('push', {subs:[]}); S.metaDocs = {...(S.metaDocs || {}), push:{subs:[]}}; App.render(); };
 }
+
+/* photo de profil : recadrée en carré et réduite (128 px) avant d'être enregistrée dans le profil */
+App.act.pPic = async el => { const f = el.files && el.files[0]; if (!f) return;
+  try { const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = URL.createObjectURL(f); });
+    const n = Math.min(img.naturalWidth, img.naturalHeight); const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+    cv.getContext('2d').drawImage(img, (img.naturalWidth - n) / 2, (img.naturalHeight - n) / 2, n, n, 0, 0, 128, 128);
+    const pp = cv.toDataURL('image/jpeg', .82); await App.saveProf({pp}); App.toast('Photo de profil enregistrée'); App.render(); App.paintMe && App.paintMe(); }
+  catch { App.toast('Image illisible'); } };
+App.act.pPicDel = async () => { await App.saveProf({pp:null}); App.render(); App.paintMe && App.paintMe(); };

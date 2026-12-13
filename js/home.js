@@ -62,13 +62,13 @@ App.notifList = async () => {
   const out = [];
   Object.entries(S.alerts.items || {}).filter(([, a]) => a.hit && !a.seen).forEach(([id, a]) => out.push({k:'alert', id, txt:`${a.n} est ${a.dir === 'above' ? 'passée au-dessus de' : 'passée sous'} ${money(a.price)} (${money(a.last)})`, g:a.g}));
   Object.values(S.trades).filter(x => x.to === S.me && x.status === 'pending').forEach(x => out.push({k:'trade', id:x.id, txt:`Nouvelle proposition d’échange de ${x.fromName || 'un ami'}`}));
-  if (!App.Store.local && S.prof?.pseudo) { try { const fans = await App.Store.list('u', {where:[['friends', 'array-contains', S.me]]}); fans.filter(f => f.id !== S.me && !(S.prof.friends || []).includes(f.id)).forEach(f => out.push({k:'friend', id:f.id, code:f.code, txt:`${f.pseudo || 'Quelqu’un'} t’a ajouté en ami`})); } catch {} }
+  if (!App.Store.local && S.prof?.pseudo) { try { await App.loadFans(true); App.requests().forEach(f => out.push({k:'friend', id:f.id, code:f.code, txt:`${f.pseudo || 'Quelqu’un'} veut t’ajouter en ami`})); } catch {} }
   return out;
 };
 App.notifs = App.debounce(async () => { const l = await App.notifList(); $('#bellDot').hidden = !l.length; }, 800);
 App.showNotifs = async () => {
   const l = await App.notifList();
-  App.modal(`<h2>Notifications</h2>${l.length ? `<div class="list">${l.map(n => `<div class="li"><div class="t"><b style="white-space:normal">${esc(n.txt)}</b></div>${n.k === 'friend' ? `<button class="b s p" data-act="addFriendCode" data-code="${esc(n.code)}">Ajouter</button>` : n.k === 'trade' ? `<button class="b s p" data-act="openTrade" data-id="${esc(n.id)}">Voir</button>` : `<button class="b s" data-act="seenAlert" data-id="${esc(n.id)}">OK</button>`}</div>`).join('')}</div>` : '<div class="empty">Rien de neuf pour l’instant.</div>'}
+  App.modal(`<h2>Notifications</h2>${l.length ? `<div class="list">${l.map(n => `<div class="li"><div class="t"><b style="white-space:normal">${esc(n.txt)}</b></div>${n.k === 'friend' ? `<button class="b s p" data-act="addFriendCode" data-code="${esc(n.code)}">Accepter</button><button class="b s" data-act="frDecline" data-id="${esc(n.id)}">Refuser</button>` : n.k === 'trade' ? `<button class="b s p" data-act="openTrade" data-id="${esc(n.id)}">Voir</button>` : `<button class="b s" data-act="seenAlert" data-id="${esc(n.id)}">OK</button>`}</div>`).join('')}</div>` : '<div class="empty">Rien de neuf pour l’instant.</div>'}
   <p class="mute" style="margin-top:12px;font-size:13px">Les alertes sont vérifiées à chaque ouverture de l’appli, avec les prix Cardmarket du jour.</p>`);
 };
 App.act.seenAlert = async el => { const items = {...(S.alerts.items || {})}; if (items[el.dataset.id]) items[el.dataset.id] = {...items[el.dataset.id], seen:true}; await App.saveMeta('alerts', {items}); App.close(); App.notifs(); };

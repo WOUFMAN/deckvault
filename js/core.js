@@ -223,7 +223,7 @@ App.loadCat = g => {
     } else txt = await res.text();
     App.progress(g, null);
     const d = JSON.parse(txt);
-    const cat = {g, date:d.date, exps:d.exps || {}, traits:d.traits || {}, src:d.src || {}, art:d.art || {}, byId:new Map(), list:[], sealed:[], prices:d.prices || {}, keys:d.priceKeys || ['trend','low','avg1','avg7','avg30','avg','trendf','lowf','avg30f'], expCards:{}};
+    const cat = {g, date:d.date, exps:d.exps || {}, traits:d.traits || {}, src:d.src || {}, art:d.art || {}, kinds:d.kinds || {}, lcol:d.lcol || {}, byId:new Map(), list:[], sealed:[], prices:d.prices || {}, keys:d.priceKeys || ['trend','low','avg1','avg7','avg30','avg','trendf','lowf','avg30f'], expCards:{}};
     for (const r of d.cards) { const c = {id:r[0], n:r[1], e:r[2], nr:r[3] || '', ra:r[4] || '', k:norm(r[1])}; cat.byId.set(c.id, c); cat.list.push(c); (cat.expCards[c.e] = cat.expCards[c.e] || []).push(c); }
     for (const r of d.sealed || []) { const c = {id:r[0], n:r[1], e:r[2], cat:r[3] || '', k:norm(r[1]), s:1}; cat.byId.set(c.id, c); cat.sealed.push(c); }
     cat.expName = {};
@@ -242,6 +242,14 @@ App.loadCat = g => {
 App.progress = (g, n) => { const el = document.getElementById('prog-' + g); if (el) el.textContent = n == null ? '' : '(' + (n / 1e6).toFixed(1) + ' Mo)'; };
 App.card = (g, id) => S.cat[g]?.byId.get(+id) || null;
 App.expName = (g, e) => S.cat[g]?.expName[e] || ('Extension n°' + e);
+/* One Piece : code d'une carte, leaders et cartes sans limite d'exemplaires */
+App.cardCode = c => ((c && c.n || '').match(/\(([A-Z]{1,4}\d{0,3}-\d{2,4})\)/) || [])[1] || '';
+App.opKind = c => { const k = S.cat.onepiece?.kinds?.[App.cardCode(c)]; return k || (c && /^l(eader)?$/i.test(c.ra || '') ? 'L' : ''); };
+App.leaders = () => { const cat = S.cat.onepiece; if (!cat) return []; if (cat._leaders) return cat._leaders; const m = {};
+  cat.list.forEach(c => { if (App.opKind(c) !== 'L') return; const code = App.cardCode(c); if (!m[code] || c.n.length < m[code].n.length) m[code] = c; });
+  return cat._leaders = Object.values(m).sort((a, b) => App.baseName(a.n).localeCompare(App.baseName(b.n))); };
+/* cartes déclarées possédées sans être saisies dans la collection */
+App.ownedMark = (g, c) => S.prof?.own?.[g]?.[norm(App.baseName(c.n || c))] || 0;
 /* illustrateur d'une carte (One Piece : Limitless TCG, Pokémon : TCGdex) */
 App.artistOf = (g, id) => S.cat[g]?.art?.[id] || (g === 'pokemon' ? S.pkArt?.[id] : '') || '';
 App.loadArt = g => { if (g !== 'pokemon' || S.pkArt || App._pkArtP) return; App._pkArtP = fetch('data/pk_art.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => { S.pkArt = j; App.render(); }); };
@@ -335,7 +343,8 @@ App.applyTheme = () => {
   const p = S.prof || {}; const r = document.documentElement;
   if (p.theme && p.theme !== 'auto') r.dataset.theme = p.theme; else delete r.dataset.theme;
   if (p.accent && p.accent !== 'red') r.dataset.accent = p.accent; else delete r.dataset.accent;
-  $('#meBtn').textContent = (p.pseudo || '?').slice(0, 1).toUpperCase();
+  App.paintMe = () => { const q = S.prof || {}; const b = $('#meBtn'); if (q.pp && /^data:image\//.test(q.pp)) { b.textContent = ''; b.style.background = `center/cover url("${q.pp}")`; } else { b.style.background = ''; b.textContent = (q.pseudo || '?').slice(0, 1).toUpperCase(); } };
+  App.paintMe();
   $$('#nav a span').forEach((s, i) => s.textContent = t(['Accueil','Collection','Decks','Tournois','Social'][i]));
 };
 App.banner = () => {
