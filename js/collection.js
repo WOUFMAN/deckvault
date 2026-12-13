@@ -33,7 +33,7 @@ function viewCards(g){
   const q = norm(S.sub.cq); if (q) L = L.filter(l => norm((App.card(g, l.p)?.n || l.n) + ' ' + App.expName(g, l.e)).includes(q));
   if (S.sub.cb) L = L.filter(l => (l.bd || '') === S.sub.cb);
   if (S.sub.cl) L = L.filter(l => l.l === S.sub.cl);
-  const srt = {val:(a, b) => App.lineVal(b) - App.lineVal(a), name:(a, b) => (a.n || '').localeCompare(b.n || ''), date:(a, b) => (b.d || '').localeCompare(a.d || ''), set:(a, b) => (b.e - a.e) || (a.n || '').localeCompare(b.n || '')}[S.sub.cs];
+  const srt = {val:(a, b) => App.lineVal(b) - App.lineVal(a), name:(a, b) => (a.n || '').localeCompare(b.n || ''), date:(a, b) => (b.ts || 0) - (a.ts || 0) || (b.d || '').localeCompare(a.d || '') || String(b.lid).localeCompare(String(a.lid)), set:(a, b) => (b.e - a.e) || (a.n || '').localeCompare(b.n || '')}[S.sub.cs];
   L.sort(srt);
   const binders = S.prof?.binders || [];
   const shown = L.slice(0, S.sub.cn);
@@ -115,7 +115,8 @@ function lineForm(g, c, l, doc, lid){
     App.close();
     if (isNew) { // fusionne avec une ligne identique existante
       const same = App.lines(g).find(x => x.p === nl.p && x.l === nl.l && x.c === nl.c && x.f === nl.f && !x.gr && !nl.gr && (x.bd || '') === (nl.bd || ''));
-      if (same) { const {lid:sl, doc:sd, g:_g, e:_e, ...rest} = same; await App.saveLine(g, c.e, sl, {...rest, q:(rest.q || 0) + nl.q, t:(rest.t || 0) + (nl.t || 0)}); }
+      nl.ts = Date.now();
+      if (same) { const {lid:sl, doc:sd, g:_g, e:_e, ...rest} = same; await App.saveLine(g, c.e, sl, {...rest, q:(rest.q || 0) + nl.q, t:(rest.t || 0) + (nl.t || 0), ts:nl.ts}); }
       else await App.saveLine(g, c.e, App.rid(), nl);
       App.toast('Ajouté à ta collection');
       // retire de la wishlist si présent
@@ -167,7 +168,7 @@ App.act.bulkAdd = () => {
       const lg = $('#bkLg').value; const id = g + '-' + e; const cur = S.coll[id] || {g, e:+e, items:{}}; const items = {...cur.items}; let n = 0;
       for (const c of cards) { const k = q[c.id]; if (!k) continue; n += k;
         const ex = Object.entries(items).find(([, x]) => x.p === c.id && x.l === lg && x.c === 'NM' && x.f === 'Normale' && !x.gr && !x.bd);
-        if (ex) items[ex[0]] = {...ex[1], q:ex[1].q + k}; else items[App.rid()] = {p:c.id, n:c.n, q:k, l:lg, c:'NM', f:'Normale', d:today()}; }
+        if (ex) items[ex[0]] = {...ex[1], q:ex[1].q + k, ts:Date.now()}; else items[App.rid()] = {p:c.id, n:c.n, q:k, l:lg, c:'NM', f:'Normale', d:today(), ts:Date.now()}; }
       if (!n) return App.toast('Aucune quantité indiquée');
       S.coll[id] = {g, e:+e, items}; App.close(); await App.Store.set(App.uPath(S.me, 'coll/' + id), S.coll[id]); App.toast(n + ' cartes ajoutées'); App.rerender();
     };
@@ -217,7 +218,7 @@ App.act.importCsv = () => {
     if (ok.length) $('#imOk').onclick = async () => {
       const byDoc = {};
       for (const x of ok) { const id = g + '-' + x.c.e; const d = byDoc[id] = byDoc[id] || {g, e:x.c.e, items:{...(S.coll[id]?.items || {})}};
-        const line = {p:x.c.id, n:x.c.n, q:x.q, l:x.l, c:x.cond, f:x.f, d:today()}; if (x.b) line.b = x.b; d.items[App.rid()] = line; }
+        const line = {p:x.c.id, n:x.c.n, q:x.q, l:x.l, c:x.cond, f:x.f, d:today(), ts:Date.now()}; if (x.b) line.b = x.b; d.items[App.rid()] = line; }
       App.close(); App.toast('Import en cours…');
       for (const id in byDoc) { S.coll[id] = byDoc[id]; await App.Store.set(App.uPath(S.me, 'coll/' + id), byDoc[id]); }
       App.toast(ok.length + ' lignes importées'); App.rerender();

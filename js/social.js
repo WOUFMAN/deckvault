@@ -161,7 +161,7 @@ App.act.openTrade = el => {
   if ($('#tU')) $('#tU').onclick = async () => { // retire ce que je donne, ajoute ce que je reçois
     const out = inc ? x.get : x.give, inn = inc ? x.give : x.get;
     for (const c of out || []) { const l = App.lines(c.g).find(l => l.p === c.p && (l.q || 0) > 0); if (l) { const {lid, doc, g, e, ...rest} = l; await App.saveLine(g, e, lid, rest.q > 1 ? {...rest, q:rest.q - 1, t:Math.max(0, (rest.t || 0) - 1)} : null); } }
-    for (const c of inn || []) { await App.loadCat(c.g).catch(() => {}); const card = App.card(c.g, c.p); await App.saveLine(c.g, card ? card.e : 0, App.rid(), {p:c.p, n:c.n, q:1, l:c.l || 'FR', c:c.c || 'NM', f:'Normale', d:today()}); }
+    for (const c of inn || []) { await App.loadCat(c.g).catch(() => {}); const card = App.card(c.g, c.p); await App.saveLine(c.g, card ? card.e : 0, App.rid(), {p:c.p, n:c.n, q:1, l:c.l || 'FR', c:c.c || 'NM', f:'Normale', d:today(), ts:Date.now()}); }
     const nx = {...S.trades[x.id], applied:[...(x.applied || []), S.me]}; delete nx.id; await Store.set('trades/' + x.id, nx); App.close(); App.toast('Collection mise à jour'); };
 };
 
