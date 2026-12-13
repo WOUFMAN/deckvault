@@ -1,7 +1,7 @@
 /* DeckVault – service worker : hors ligne + notifications push */
 const V = 'dv-v1';
 const SHELL = ['./', 'index.html', 'config.js', 'css/app.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
-  'js/core.js', 'js/home.js', 'js/collection.js', 'js/affinity.js', 'js/binders.js', 'js/decks.js', 'js/tournaments.js', 'js/social.js', 'js/settings.js',
+  'js/core.js', 'js/images.js', 'js/home.js', 'js/collection.js', 'js/affinity.js', 'js/binders.js', 'js/decks.js', 'js/tournaments.js', 'js/social.js', 'js/settings.js',
   'vendor/supabase.js', 'fonts/archivo-latin-wdth-normal.woff2', 'fonts/archivo-latin-ext-wdth-normal.woff2', 'vendor/qrcode.js', 'vendor/jspdf.umd.min.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V && k !== 'dv-data').map(k => caches.delete(k)))).then(() => self.clients.claim())); });
