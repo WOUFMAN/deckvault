@@ -14,7 +14,7 @@ App.views.profil = () => {
 
   <div class="sec"><h2>${t('Profil')}</h2></div>
   <form id="pfF" class="form card"><label>Pseudo<input name="ps" value="${esc(p.pseudo || '')}" maxlength="24" required></label>
-  <label>Langue des cartes par défaut<select name="dl">${App.LANGS.map(x => `<option ${(p.deflang || 'FR') === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+  <label>Langue des cartes par défaut<select name="dl">${App.langOpts(p.deflang || 'FR')}</select></label>
   <fieldset class="full" style="border:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px"><legend style="font-weight:700;font-size:14px;padding:0 0 4px">${t('Mes jeux')}</legend>${Object.entries(GAMES).map(([k, g]) => `<label class="row" style="font-weight:600"><input type="checkbox" name="g" value="${k}" ${App.gameList().includes(k) ? 'checked' : ''} style="width:22px;min-height:22px"> ${esc(g.name)}</label>`).join('')}</fieldset>
   <button class="b p full">${t('Enregistrer')}</button></form>
 

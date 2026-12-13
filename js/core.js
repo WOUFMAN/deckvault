@@ -48,7 +48,20 @@ const GAMES = App.GAMES = {
 App.ZONES = {main:'Deck principal', leader:'Leader', base:'Base', side:'Side deck', extra:'Extra deck', commander:'Commandant', legend:'Légende', champion:'Champion choisi', runes:'Deck de runes', battlefields:'Champs de bataille', legends:'Légendes', resources:'Deck de ressources'};
 App.CONDS = [['MT','Mint'],['NM','Near Mint'],['EX','Excellent'],['GD','Good'],['LP','Light Played'],['PL','Played'],['PO','Poor']];
 App.CCOEF = {MT:1, NM:1, EX:.85, GD:.7, LP:.6, PL:.45, PO:.3};
-App.LANGS = ['FR','EN','JP','DE','IT','ES','PT','KO','ZH'];
+App.LANGS = ['FR','EN','JP','DE','IT','ES','PT','KO','ZH','TW'];
+App.LANG_N = {FR:'Français', EN:'Anglais', JP:'Japonais', DE:'Allemand', IT:'Italien', ES:'Espagnol', PT:'Portugais', KO:'Coréen', ZH:'Chinois simplifié', TW:'Chinois traditionnel'};
+App.langOpts = (cur, list=App.LANGS) => list.map(x => `<option value="${x}" ${cur === x ? 'selected' : ''}>${x} · ${App.LANG_N[x] || x}</option>`).join('');
+/* langues dans lesquelles une carte existe, d'après son extension Cardmarket */
+App.langsFor = (g, c) => {
+  const n = (c ? App.expName(g, c.e) + ' ' + (S.cat[g]?.src?.[c.id] || '') + ' ' + (c.n || '') : '');
+  if (/chinese|simplified/i.test(n)) return ['ZH', 'TW'];
+  if (/korean/i.test(n)) return ['KO'];
+  if (/non-english|japanese|japan/i.test(n)) return g === 'onepiece' ? ['JP', 'ZH', 'TW', 'KO'] : ['JP'];
+  if (g === 'onepiece') return ['EN', 'FR'];
+  if (g === 'pokemon') return ['FR', 'EN', 'DE', 'IT', 'ES', 'PT'];
+  if (g === 'lorcana') return ['FR', 'EN', 'DE', 'IT', 'JP', 'ZH'];
+  return App.LANGS;
+};
 App.FINISH = ['Normale','Holo','Reverse','Foil','Alt art','Manga','Parallèle','SP / SEC','Promo','Full art'];
 App.FOILISH = ['Reverse','Foil'];
 App.GRADERS = ['PSA','BGS','CGC','PCA','SGC','Collect Aura'];
@@ -233,7 +246,7 @@ App.loadCat = g => {
     } else txt = await res.text();
     App.progress(g, null);
     const d = JSON.parse(txt);
-    const cat = {g, date:d.date, exps:d.exps || {}, traits:d.traits || {}, src:d.src || {}, art:d.art || {}, kinds:d.kinds || {}, lcol:d.lcol || {}, byId:new Map(), list:[], sealed:[], prices:d.prices || {}, keys:d.priceKeys || ['trend','low','avg1','avg7','avg30','avg','trendf','lowf','avg30f'], expCards:{}};
+    const cat = {g, date:d.date, exps:d.exps || {}, traits:d.traits || {}, src:d.src || {}, art:d.art || {}, kinds:d.kinds || {}, lcol:d.lcol || {}, ocol:d.ocol || {}, otype:d.otype || {}, byId:new Map(), list:[], sealed:[], prices:d.prices || {}, keys:d.priceKeys || ['trend','low','avg1','avg7','avg30','avg','trendf','lowf','avg30f'], expCards:{}};
     for (const r of d.cards) { const c = {id:r[0], n:r[1], e:r[2], nr:r[3] || '', ra:r[4] || '', k:norm(r[1])}; cat.byId.set(c.id, c); cat.list.push(c); (cat.expCards[c.e] = cat.expCards[c.e] || []).push(c); }
     for (const r of d.sealed || []) { const c = {id:r[0], n:r[1], e:r[2], cat:r[3] || '', k:norm(r[1]), s:1}; cat.byId.set(c.id, c); cat.sealed.push(c); }
     cat.expName = {};

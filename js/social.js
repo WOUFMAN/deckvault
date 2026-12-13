@@ -108,7 +108,7 @@ async function drawPlayer(){
   const el = $('#plB'); if (!el) return; let u;
   if (S.prof?.code === S.arg) u = {...S.prof, id:S.me}; else u = await byCode(S.arg);
   if (!u) { el.innerHTML = '<div class="empty">Joueur introuvable.</div>'; return; }
-  const me = u.id === S.me; await App.loadFans();
+  const me = u.id === S.me; await App.loadFans(true);
   if (!me && !App.isFriend(u.id)) { const sent = (S.prof?.friends || []).includes(u.id), asked = S.fans.has(u.id);
     el.innerHTML = `<div class="card" style="text-align:center"><div style="display:flex;justify-content:center">${avatar(u, u.id)}</div><h2 style="margin-top:8px">${esc(u.pseudo)}</h2><p class="mute">Son profil, sa collection et ses decks sont visibles une fois que vous êtes amis.</p>${sent ? '<p><b>Demande envoyée</b>, en attente de sa réponse.</p>' : `<button class="b p" data-act="addFriendCode" data-code="${esc(u.code)}">${asked ? 'Accepter sa demande' : 'Demander en ami'}</button>`}</div>`; return; }
   const d = me ? {prof:S.prof, tours:Object.values(S.tours), lines:App.lines(), wish:Object.values(S.wish), decks:Object.values(S.decks)} : await App.friendData(u.id, true);
@@ -133,7 +133,7 @@ async function drawPlayer(){
     <label>Jeu<select id="fcG"><option value="">Tous</option>${gl.map(g => `<option value="${g}" ${S.sub.fg === g ? 'selected' : ''}>${esc(GAMES[g]?.name || g)}</option>`).join('')}</select></label>
     <label>Trier<select id="fcS">${[['val','Valeur'],['name','Nom'],['date','Ajout récent'],['set','Extension']].map(([k, l]) => `<option value="${k}" ${(S.sub.fs || 'val') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <div class="seg" style="align-self:end"><button class="${S.sub.cv !== 'list' ? 'on' : ''}" data-act="fcView" data-v="grid">Grille</button><button class="${S.sub.cv === 'list' ? 'on' : ''}" data-act="fcView" data-v="list">Liste</button></div></div><div id="fcL"></div>`;
-    App.onDraw(drawFColl); }
+    }
   if (tab === 'wish') body = `<div class="list">${theirWish.map(w => { const c = App.card(w.g, w.p); return `<button class="li" data-act="cardInfo" data-g="${w.g}" data-p="${w.p}">${App.gdot(w.g)}<span class="t"><b>${w.q > 1 ? w.q + '× ' : ''}${esc(c?.n || w.n)}</b><small>${esc(c ? App.expName(w.g, c.e) : '')}</small></span><span class="v">${money(App.basePrice(w.g, w.p))}</span></button>`; }).join('') || '<div class="empty">Wishlist vide.</div>'}</div>`;
   if (tab === 'trade') body = lineL(theirTrade);
   if (tab === 'decks') body = `<div class="list">${(d.decks || []).map(dk => `<div class="li">${App.gdot(dk.g)}<span class="t"><b>${esc(dk.name)}</b><small>${esc(GAMES[dk.g]?.name || '')} · ${esc(dk.fmt || '')} · ${sum((dk.cards || []).map(c => c.q))} cartes</small></span><button class="b s p" data-act="viewDeck" data-uid="${esc(u.id)}" data-id="${esc(dk.id)}">Voir</button><button class="b s" data-act="copyDeck" data-uid="${esc(u.id)}" data-id="${esc(dk.id)}">Copier</button></div>`).join('') || '<div class="empty">Aucun deck.</div>'}</div>`;
@@ -143,6 +143,7 @@ async function drawPlayer(){
   <div class="g2"><div class="card"><h3>Il a ce que tu cherches (${forMe.length})</h3>${forMe.slice(0, 8).map(l => `<div class="row sp"><span>${esc(App.card(l.g, l.p)?.n || l.n)}</span><b>${money(App.unit(l.g, l))}</b></div>`).join('') || '<small class="mute">Aucune carte de ta wishlist dans sa liste d’échange.</small>'}</div>
   <div class="card"><h3>Tu as ce qu’il cherche (${forThem.length})</h3>${forThem.slice(0, 8).map(l => `<div class="row sp"><span>${esc(App.card(l.g, l.p)?.n || l.n)}</span><b>${money(App.unit(l.g, l))}</b></div>`).join('') || '<small class="mute">Aucune carte de sa wishlist dans ta liste d’échange.</small>'}</div></div>`}
   <div class="tabs" style="margin-top:12px">${tabs.map(([k, l]) => `<button class="tab ${k === tab ? 'on' : ''}" data-act="jTab" data-t="${k}">${l}</button>`).join('')}</div>${body}`;
+  if (tab === 'coll') drawFColl();
 }
 App.act.jTab = el => { S.sub.jt = el.dataset.t; drawPlayer(); };
 function drawFColl(){ const el = $('#fcL'); const F = S._fcoll; if (!el || !F) return;

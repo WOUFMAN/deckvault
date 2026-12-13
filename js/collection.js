@@ -41,7 +41,7 @@ function viewCards(g){
   <div class="filters"><div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Filtrer ma collection" value="${esc(S.sub.cq)}" data-inp="cFilter" aria-label="Filtrer ma collection"></div>
   <label>Trier<select data-chg="cSort">${[['val','Valeur'],['name','Nom'],['date','Ajout récent'],['set','Extension']].map(([k, l]) => `<option value="${k}" ${S.sub.cs === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
   <label>Classeur<select data-chg="cBinder"><option value="">Tous</option>${binders.map(b => `<option value="${esc(b.id)}" ${S.sub.cb === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
-  <label>Langue<select data-chg="cLang"><option value="">Toutes</option>${App.LANGS.map(x => `<option ${S.sub.cl === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
+  <label>Langue<select data-chg="cLang"><option value="">Toutes</option>${App.langOpts(S.sub.cl)}</select></label></div>
   <div class="row sp" style="margin-bottom:8px"><span class="mute" style="font-size:14px">${L.length} ligne(s)</span><div class="seg"><button class="${S.sub.cv !== 'list' ? 'on' : ''}" data-act="cView" data-v="grid">Grille</button><button class="${S.sub.cv === 'list' ? 'on' : ''}" data-act="cView" data-v="list">Liste</button></div></div>
   <div class="${S.sub.cv === 'list' || S.prof?.noImg ? 'list' : 'cgrid'}" id="cList">${shown.map(l => S.sub.cv === 'list' || S.prof?.noImg ? lineRow(g, l) : gridItem(g, l)).join('') || `<div class="empty" style="grid-column:1/-1">${q ? 'Aucun résultat.' : sealed ? 'Aucun produit scellé. Ajoute tes boosters, displays et coffrets.' : 'Aucune carte ici pour l’instant.'}</div>`}</div>
   ${L.length > shown.length ? `<button class="b" style="margin-top:10px;width:100%" data-act="cMore">Afficher plus (${L.length - shown.length} restantes)</button>` : ''}
@@ -85,6 +85,14 @@ App.act.addCard = async el => {
   const g = curGame(); const r = await App.pickCard(g, {sealed:!!el.dataset.s, title:el.dataset.s ? 'Ajouter un produit scellé' : 'Ajouter une carte'}); if (!r) return;
   lineForm(r.g, r.c, null);
 };
+/* toutes les versions d'une carte (comme sur Cardmarket) */
+App.showVersions = (g, c) => {
+  const cat = S.cat[g]; const code = App.cardCode(c); const b = App.norm(App.baseName(c.n));
+  const vs = cat.list.filter(x => code ? App.cardCode(x) === code : App.norm(App.baseName(x.n)) === b).sort((a, b2) => (b2.e - a.e) || (App.basePrice(g, a.id) ?? 1e9) - (App.basePrice(g, b2.id) ?? 1e9)).slice(0, 120);
+  const own = {}; App.lines(g).forEach(l => { own[l.p] = (own[l.p] || 0) + (l.q || 0); });
+  App.modal(`<h2>${esc(App.baseName(c.n))} : ${vs.length} version${vs.length > 1 ? 's' : ''}</h2><p class="mute">Chaque version a sa fiche et son prix Cardmarket. Touche une version pour la voir en détail.</p>
+  <div class="cgrid">${vs.map(x => `<button class="ccard${x.id === c.id ? ' on' : ''}" data-act="cardInfo" data-g="${g}" data-p="${x.id}">${App.thumb(g, x.id, x.n)}${own[x.id] ? `<span class="qty">×${own[x.id]}</span>` : ''}<b>${esc((x.n.match(/\(V\.\d+\)/) || [''])[0] || 'Version unique')}</b><small class="mute">${esc(App.setOf(g, x.id, x.e))}</small><span class="val">${money(App.basePrice(g, x.id))}</span></button>`).join('')}</div>`);
+};
 /* changer la fiche Cardmarket d'une ligne (normale, alt, manga, coffret…) : prix et image suivent */
 function versionPicker(g, c, l, lid){
   const cat = S.cat[g]; const code = App.cardCode(c); const b = App.norm(App.baseName(c.n));
@@ -98,13 +106,14 @@ function versionPicker(g, c, l, lid){
 }
 function lineForm(g, c, l, doc, lid){
   const isNew = !l; l = l || {p:c.id, n:c.n, q:1, l:S.prof?.deflang || 'FR', c:'NM', f:'Normale', d:today(), s:c.s ? 1 : 0};
+  if (isNew && !c.s) { const al = App.langsFor(g, c); if (!al.includes(l.l)) l = {...l, l:al[0]}; }
   const binders = S.prof?.binders || [];
   const pr = App.priceArr(g, c.id);
   App.modal(`<div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:12px"><div style="width:86px;flex:none">${App.thumb(g, c.id, c.n, '', l.l)}${!isNew && !c.s ? `<button type="button" class="b" id="lnVer" style="width:100%;margin-top:6px;padding:4px;font-size:12px">Changer de version</button>` : ''}${g === 'onepiece' && App.opVariants?.(c.id).length ? `<button type="button" class="b" id="lnImg" style="width:100%;margin-top:6px;padding:4px;font-size:12px">Changer l’image</button>` : ''}</div><div><h2>${esc(c.n)}</h2><p class="mute">${esc(GAMES[g].name)} · ${esc(App.setOf(g, c.id, c.e))}${c.nr ? ' · ' + esc(c.nr) : ''}</p>${App.expHint(g, c.e, c.id) ? `<p class="mute" style="font-size:13px">${esc(App.expHint(g, c.e, c.id))}</p>` : ''}</div></div>
   <div class="cm" style="margin-bottom:12px"><div><b>${money(pr?.trend)}</b><span>tendance</span></div><div><b>${money(pr?.low)}</b><span>prix bas</span></div><div><b>${money(pr?.avg30)}</b><span>moy. 30 j</span></div>${pr?.trendf ? `<div><b>${money(pr.trendf)}</b><span>foil / reverse</span></div>` : ''}</div>
   <form id="lnF" class="form">
    <label>Quantité<input name="q" type="number" min="1" step="1" value="${l.q}" required></label>
-   ${c.s ? '' : `<label>Langue<select name="l">${App.LANGS.map(x => `<option ${l.l === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+   ${c.s ? '' : `<label>Langue<select name="l">${App.langOpts(l.l, [...new Set([...App.langsFor(g, c), ...(isNew || !l.l ? [] : [l.l])])])}</select></label>
    <label>État<select name="c">${App.CONDS.map(([k, n]) => `<option value="${k}" ${l.c === k ? 'selected' : ''}>${k} – ${n}</option>`).join('')}</select></label>
    <label>Version / finition<select name="f">${App.FINISH.map(x => `<option ${l.f === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>`}
    <label>Prix d’achat (unité, €)<input name="b" type="number" min="0" step="0.01" value="${l.b ?? ''}" inputmode="decimal"></label>
@@ -154,15 +163,19 @@ App.act.cardInfo = async el => {
   <div class="cinfo">${S.prof?.noImg ? '' : `<div>${App.thumb(g, id, c.n)}</div>`}<div>
   <div class="cm">${[['trend','Tendance'],['low','Prix bas'],['avg1','Moy. 1 j'],['avg7','Moy. 7 j'],['avg30','Moy. 30 j'],['trendf','Foil / reverse']].filter(([k]) => pr[k] != null).map(([k, n]) => `<div><b>${money(pr[k])}</b><span>${n}</span></div>`).join('') || '<div>Pas de prix publié</div>'}</div>
   <h3 style="margin-top:14px">${h && h.length > 1 ? 'Historique de la tendance' : 'Moyennes récentes'}</h3><svg id="ciC" class="chart" style="height:150px"></svg>
-  <div class="row" style="margin-top:12px"><button class="b p" id="ciAdd">+ Collection</button><button class="b" id="ciWish">+ Wishlist</button><button class="b" id="ciAl">Créer une alerte</button>${g === 'onepiece' && App.opVariants?.(id).length ? '<button class="b" id="ciImg">Choisir l’image</button>' : ''}<button class="b" id="ciOwn">Je l’ai (sans la saisir)${App.ownedMark(g, c) ? ' · ' + App.ownedMark(g, c) : ''}</button><a class="b" href="${App.cmUrl(g, id)}" target="_blank" rel="noopener">Cardmarket</a></div></div></div>`, () => {
+  <div class="row" style="margin-top:12px"><button class="b p" id="ciAdd">+ Collection</button><button class="b" id="ciWish">+ Wishlist</button><button class="b" id="ciAl">Créer une alerte</button>${c.s ? '' : '<button class="b" id="ciVer">Toutes les versions</button>'}${g === 'onepiece' && App.opVariants?.(id).length ? '<button class="b" id="ciImg">Choisir l’image</button>' : ''}<span class="row" style="gap:4px" id="ciOwnW"><button class="b" id="ciOwn">Je l’ai (sans la saisir)${App.ownedMark(g, c) ? ' · ' + App.ownedMark(g, c) : ''}</button>${App.ownedMark(g, c) ? '<button class="b" id="ciOwnM" aria-label="une de moins">−</button>' : ''}</span><a class="b" href="${App.cmUrl(g, id)}" target="_blank" rel="noopener">Cardmarket</a></div></div></div>`, () => {
     App.lineChart($('#ciC'), pts, {h:150, fmtX:x => /^\d{4}-/.test(x) ? App.fmtDate(x) : x, fmtY:v => money(v)});
   });
   $('#ciAdd').onclick = () => lineForm(g, c, null);
   $('#ciWish').onclick = () => wishForm(g, c);
   $('#ciAl').onclick = () => alertForm(g, c);
+  if ($('#ciVer')) $('#ciVer').onclick = () => App.showVersions(g, c);
   if ($('#ciImg')) $('#ciImg').onclick = () => App.pickImg(id);
-  $('#ciOwn').onclick = async () => { const k = App.norm(App.baseName(c.n)); const own = {...(S.prof?.own || {})}; own[g] = {...(own[g] || {})}; own[g][k] = (own[g][k] || 0) + 1;
-    await App.saveProf({own}); $('#ciOwn').textContent = 'Je l’ai (sans la saisir) · ' + own[g][k]; App.toast(`Notée possédée (${own[g][k]} ex.), sans valeur ajoutée à la collection`); };
+  const ownSet = async d => { const k = App.norm(App.baseName(c.n)); const own = {...(S.prof?.own || {})}; own[g] = {...(own[g] || {})}; const v = Math.max(0, (own[g][k] || 0) + d);
+    if (v) own[g][k] = v; else delete own[g][k]; await App.saveProf({own});
+    $('#ciOwnW').innerHTML = `<button class="b" id="ciOwn">Je l’ai (sans la saisir)${v ? ' · ' + v : ''}</button>${v ? '<button class="b" id="ciOwnM" aria-label="une de moins">−</button>' : ''}`; bindOwn();
+    App.toast(v ? `Notée possédée (${v} ex.), sans valeur ajoutée à la collection` : 'Plus notée comme possédée'); };
+  const bindOwn = () => { $('#ciOwn').onclick = () => ownSet(1); if ($('#ciOwnM')) $('#ciOwnM').onclick = () => ownSet(-1); }; bindOwn();
 };
 
 /* ---------- ajout par extension ---------- */
@@ -268,7 +281,7 @@ function wishForm(g, c, wid){
   const it = S.wish[g]?.items || {}; const w = wid ? it[wid] : {p:c.id, n:c.n, q:1};
   App.modal(`<h2>${wid ? 'Modifier' : 'Ajouter'} à la wishlist</h2><p><b>${esc(c.n)}</b><br><span class="mute">${esc(App.setOf(g, c.id, c.e))} · cote ${money(App.basePrice(g, c.id))}</span></p>
   <form id="wF" class="form"><label>Quantité voulue<input name="q" type="number" min="1" value="${w.q || 1}"></label><label>Prix max visé (€)<input name="mx" type="number" min="0" step="0.01" value="${w.mx ?? ''}"></label>
-  <label>Langue souhaitée<select name="l"><option value="">Peu importe</option>${App.LANGS.map(x => `<option ${w.l === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+  <label>Langue souhaitée<select name="l"><option value="">Peu importe</option>${App.langOpts(w.l, App.langsFor(g, c))}</select></label>
   <div class="row full"><button class="b p">${t('Enregistrer')}</button>${wid ? `<button type="button" class="b d" id="wDel">${t('Supprimer')}</button>` : ''}</div></form>`);
   $('#wF').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); const nw = {...w, q:+f.get('q') || 1, d:w.d || today()}; const mx = f.get('mx'); if (mx !== '') nw.mx = +mx; else delete nw.mx; const l = f.get('l'); if (l) nw.l = l; else delete nw.l;
     await App.saveWish(g, {...it, [wid || App.rid()]:nw}); App.close(); App.toast('Wishlist mise à jour'); };

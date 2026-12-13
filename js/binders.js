@@ -2,7 +2,7 @@
 {
 const {$, $$, esc, t, money, GAMES, sum, today, norm} = App; const S = App.S;
 const FMTS = {4:[2, 2], 9:[3, 3], 12:[4, 3], 16:[4, 4], 18:[3, 3]}; // 18 = 9 cases recto + 9 verso (pages « side-loading » comptées par face)
-const SORTS_G = {onepiece:{crew:'Par équipage (affinités entre personnages)', artist:'Par illustrateur'}, pokemon:{dex:'Par numéro de Pokédex', ptype:'Par type de Pokémon', artist:'Par illustrateur'}};
+const SORTS_G = {onepiece:{leader:'Par leader (chaque leader suivi des cartes de ses couleurs)', ocolor:'Par couleur One Piece (rouge, vert, bleu…)', otype:'Par type (leaders, personnages, événements, lieux)', crew:'Par équipage (affinités entre personnages)', artist:'Par illustrateur'}, pokemon:{dex:'Par numéro de Pokédex', ptype:'Par type de Pokémon', artist:'Par illustrateur'}};
 const SORTS = {set:'Par extension et numéro', master:'Master set (cases vides pour les manquantes)', value:'Par valeur (les plus chères au centre du classeur)', name:'Par nom / personnage', rarity:'Par rareté puis numéro', date:'Par date d’ajout', color:'Par couleur dominante (dégradé arc-en-ciel)'};
 const SOURCES = {binder:'Les cartes déjà dans ce classeur', unsorted:'Mes cartes pas encore rangées', game:'Toute ma collection de ce jeu', set:'Une extension précise'};
 const numKey = c => { const s = (c && (c.nr || (c.n.match(/\(([A-Z]{0,5}\d{0,3}[a-z]?-?\d+[a-z]?)\)/) || [])[1])) || ''; const m = s.match(/(\d+)\D*$/); return [s.replace(/\d+\D*$/, ''), m ? +m[1] : 1e6]; };
@@ -35,6 +35,47 @@ App.act.bNew = () => {
 };
 
 /* ---------- calcul du plan ---------- */
+/* ---------- rangement combiné : un critère principal (les groupes) puis d'autres pour l'ordre ---------- */
+const GEN_ONLY = new Set(['leader', 'ocolor', 'otype']);
+const OPC = ['Red', 'Green', 'Blue', 'Purple', 'Black', 'Yellow']; const OPC_FR = {Red:'Rouge', Green:'Vert', Blue:'Bleu', Purple:'Violet', Black:'Noir', Yellow:'Jaune'};
+const opCols = c => { const s = S.cat.onepiece?.ocol?.[App.cardCode(c)] || S.cat.onepiece?.lcol?.[App.cardCode(c)] || ''; return OPC.filter(k => new RegExp(k, 'i').test(s)); };
+const OTY = {L:[0, 'Leaders'], C:[1, 'Personnages'], E:[2, 'Événements'], S:[3, 'Lieux'], D:[4, 'DON!!']};
+const cmpv = (a, b) => Array.isArray(a) ? a.reduce((r, x, i) => r || cmpv(x, b[i]), 0) : typeof a === 'number' && typeof b === 'number' ? a - b : String(a ?? '').localeCompare(String(b ?? ''));
+const HUEG = h => { if (!h) return [99, 'Couleur pas encore analysée']; if (h[0] < 0) return h[2] < 30 ? [10, 'Noir'] : h[2] > 72 ? [12, 'Blanc'] : [11, 'Gris'];
+  const T = [[15, 0, 'Rouge'], [45, 1, 'Orange'], [70, 2, 'Jaune'], [165, 3, 'Vert'], [200, 4, 'Cyan'], [255, 5, 'Bleu'], [290, 6, 'Violet'], [345, 7, 'Rose'], [361, 0, 'Rouge']]; const t = T.find(r => h[0] < r[0]); return [t[1], t[2]]; };
+function keyFns(g, units){
+  const nk = a => norm(a).replace(/[^a-z0-9]/g, ''); const H = S.hue?.[g] || {};
+  // leaders de la collection, triés par couleur : chaque carte va au premier leader qui partage une de ses couleurs
+  let leaders = [];
+  if (g === 'onepiece') { const seen = new Set(); leaders = units.filter(x => (S.cat.onepiece?.otype?.[App.cardCode(x.c)] || App.opKind(x.c)) === 'L').filter(x => { const k = App.cardCode(x.c); if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => cmpv(opCols(a.c).map(k => OPC.indexOf(k)), opCols(b.c).map(k => OPC.indexOf(k))) || App.baseName(a.c.n).localeCompare(App.baseName(b.c.n))); }
+  const leadOf = x => { const k = App.cardCode(x.c); const li = leaders.findIndex(y => App.cardCode(y.c) === k); if (li >= 0) return [li, 0];
+    const cs = opCols(x.c); const j = leaders.findIndex(y => opCols(y.c).some(c => cs.includes(c))); return j >= 0 ? [j, 1] : [999, 1]; };
+  return {
+    set:x => ({g:+x.c.e || 0, label:App.expName(g, x.c.e), o:numKey(x.c)}),
+    master:x => ({g:+x.c.e || 0, label:App.expName(g, x.c.e), o:numKey(x.c)}),
+    name:x => ({g:0, o:App.baseName(x.c.n)}),
+    value:x => ({g:0, o:-x.u}),
+    rarity:x => ({g:-rarIdx(x.c.ra), label:x.c.ra || 'Rareté inconnue', o:numKey(x.c)}),
+    date:x => ({g:0, o:x.l?.ts || x.l?.d || ''}),
+    color:x => { const h = H[x.c.id]; const [i, lab] = HUEG(h); return {g:i, label:lab, o:h ? [((h[0] + 345) % 360), 100 - h[2]] : [999, 0]}; },
+    artist:x => { const a = App.artistOf(g, x.c.id) || ''; return {g:a ? nk(a) : '~', label:a || 'Illustrateur inconnu', o:numKey(x.c)}; },
+    crew:x => { const k = App.opCrew(x.c); return {g:k.i, label:k.label, o:App.opChar(x.c)}; },
+    dex:x => { const i = App.dex(x.c) || {dex:99999}; return {g:i.dex < 99999 ? 0 : 1, label:i.dex < 99999 ? 'Pokémon (ordre du Pokédex)' : (i.label || 'Autres'), o:i.dex}; },
+    ptype:x => { const i = App.dex(x.c) || {type:99}; return {g:i.type, label:i.typeName || i.label || 'Autre', o:i.dex || 99999}; },
+    ocolor:x => { const cs = opCols(x.c); return {g:cs.length ? cs.map(k => OPC.indexOf(k)).join('.') : '9', label:cs.length ? cs.map(k => OPC_FR[k]).join(' / ') : 'Couleur inconnue', o:numKey(x.c)}; },
+    otype:x => { const t = S.cat.onepiece?.otype?.[App.cardCode(x.c)] || App.opKind(x.c) || ''; const v = OTY[t] || [9, 'Autres']; return {g:v[0], label:v[1], o:numKey(x.c)}; },
+    leader:x => { const [li, r] = leadOf(x); return {g:li, label:li < 999 ? 'Leader ' + App.baseName(leaders[li].c.n) : 'Cartes sans leader de leur couleur', o:[r, numKey(x.c)]}; },
+  };
+}
+function genericSeq(g, b, units){
+  if (['color'].some(k => [b.sort, b.sort2, b.sort3].includes(k))) App.loadHue();
+  if ([b.sort, b.sort2, b.sort3].includes('artist')) App.loadArt(g);
+  if ([b.sort, b.sort2, b.sort3].some(k => k === 'dex' || k === 'ptype')) App.loadDex();
+  const F = keyFns(g, units); const k1 = F[b.sort] || F.set; const ks = [b.sort2, b.sort3].filter(k => k && F[k] && k !== b.sort).map(k => F[k]);
+  const m = new Map(); units.forEach(x => { const a = k1(x); const id = JSON.stringify(a.g); if (!m.has(id)) m.set(id, {gk:a.g, label:a.label, xs:[]}); x._k = [...ks.map(f => { const r = f(x); return [r.g, r.o]; }), a.o]; m.get(id).xs.push(x); });
+  return [...m.values()].sort((a, c) => cmpv(a.gk, c.gk)).map(gr => ({label:gr.label, xs:gr.xs.sort((x, y) => cmpv(x._k, y._k) || cmpNum(x.c, y.c))}));
+}
 const planItems = (g, b0, set) => {
   const b = {...b0}; if (!SORTS[b.sort] && !(SORTS_G[g] || {})[b.sort]) b.sort = 'set';
   const cat = S.cat[g]; const bs = S.prof?.binders || [];
@@ -47,7 +88,8 @@ const planItems = (g, b0, set) => {
     for (let i = 0; i < (l.q || 0); i++) (b.dupApart && i > 0 ? dups : units).push({c, l, u}); }
   let seq = [];
   const bySet = arr => { const m = {}; arr.forEach(x => (m[x.c.e] = m[x.c.e] || []).push(x)); return Object.keys(m).sort((a, b2) => a - b2).map(e => ({e, xs:m[e].sort((a, b2) => cmpNum(a.c, b2.c))})); };
-  if (b.sort === 'master') {
+  if ((b.sort2 || b.sort3 || GEN_ONLY.has(b.sort)) && b.sort !== 'master') seq = genericSeq(g, b, units);
+  else if (b.sort === 'master') {
     const exps = b.src === 'set' ? [String(set)] : [...new Set(units.map(x => String(x.c.e)))].sort((a, b2) => a - b2);
     for (const e of exps) { const own = {}; units.filter(x => String(x.c.e) === e).forEach(x => (own[x.c.id] = own[x.c.id] || []).push(x));
       const grp = []; (cat.expCards[e] || []).slice().sort(cmpNum).forEach(c => { const o = own[c.id]; if (o && o.length) { grp.push(o.shift()); } else grp.push({c, miss:true, u:App.basePrice(g, c.id) || 0}); });
@@ -69,8 +111,9 @@ const planItems = (g, b0, set) => {
     const hv = x => { const h = H[x.c.id]; return h ? ((h[0] + 345) % 360) * 1000 + (100 - h[2]) : 1e9; };
     seq = Object.keys(m).sort((a, c) => a - c).map(i => ({label:m[i].label, xs:m[i].xs.sort((a, c) => hv(a) - hv(c) || cmpNum(a.c, c.c))})); }
   else if (b.sort === 'artist') { App.loadArt(g); const m = {};
-    units.forEach(x => { const a = App.artistOf(g, x.c.id) || ''; (m[a] = m[a] || []).push(x); });
-    seq = Object.keys(m).sort((a, c) => (!a) - (!c) || a.localeCompare(c)).map(a => ({label:a || 'Illustrateur inconnu', xs:m[a].sort((x, y) => cmpNum(x.c, y.c))})); }
+    const nk = a => norm(a).replace(/[^a-z0-9]/g, ''); const disp = {};
+    units.forEach(x => { const a0 = App.artistOf(g, x.c.id) || ''; const a = nk(a0); disp[a] = disp[a] || a0; (m[a] = m[a] || []).push(x); });
+    seq = Object.keys(m).sort((a, c) => (!a) - (!c) || a.localeCompare(c)).map(a => ({label:disp[a] || 'Illustrateur inconnu', xs:m[a].sort((x, y) => cmpNum(x.c, y.c))})); }
   else if (b.sort === 'rarity') seq = [{xs:units.sort((a, b2) => rarIdx(b2.c.ra) - rarIdx(a.c.ra) || cmpNum(a.c, b2.c))}];
   else if (b.sort === 'name') seq = [{xs:units.sort((a, b2) => App.baseName(a.c.n).localeCompare(App.baseName(b2.c.n)) || cmpNum(a.c, b2.c))}];
   else if (b.sort === 'date') seq = [{xs:units.sort((a, b2) => (a.l.d || '').localeCompare(b2.l.d || ''))}];
@@ -164,6 +207,8 @@ function planner(g, id){
    <label>Cartes à ranger${sel('src', SOURCES, b.src || 'binder')}</label>
    ${b.src === 'set' || b.sort === 'master' && b.src === 'set' ? `<label>Extension${sel('bset', Object.fromEntries(cat.expOrder.map(e => [e, App.expName(g, e)])), set)}</label>` : ''}
    <label class="full">Rangement${sel('sort', {...SORTS, ...(SORTS_G[g] || {})}, b.sort || 'set')}</label>
+   ${b.sort !== 'master' ? `<label>Puis par${sel('sort2', {'':'—', ...Object.fromEntries(Object.entries({...SORTS, ...(SORTS_G[g] || {})}).filter(([k]) => !['master', b.sort].includes(k)).map(([k, v]) => [k, v.replace(/\s*\(.*\)$/, '')]))}, b.sort2 || '')}</label>
+   ${b.sort2 ? `<label>Puis par${sel('sort3', {'':'—', ...Object.fromEntries(Object.entries({...SORTS, ...(SORTS_G[g] || {})}).filter(([k]) => !['master', b.sort, b.sort2].includes(k)).map(([k, v]) => [k, v.replace(/\s*\(.*\)$/, '')]))}, b.sort3 || '')}</label>` : ''}` : ''}
    ${`<label class="row" style="font-weight:600"><input type="checkbox" data-chg="bSet" data-k="newPage" ${b.newPage !== false ? 'checked' : ''} style="width:22px;min-height:22px"> Nouvelle page à chaque groupe (extension, équipage, type…)</label>
    <label class="row" style="font-weight:600"><input type="checkbox" data-chg="bSet" data-k="dupApart" ${b.dupApart ? 'checked' : ''} style="width:22px;min-height:22px"> Doublons à la fin</label>`}
   </div>
@@ -258,7 +303,8 @@ App.act.bSet = async el => {
   if (['sort', 'src', 'fmt', 'newPage', 'dupApart'].includes(k) && isCustom(b)) {
     if (!await App.confirm('Changer ce réglage refait le rangement automatique : ta disposition personnalisée sera effacée.', 'Changer')) return App.render();
     b.custom = false; b.pk = null; if (b.sort === 'manual') b.sort = 'set'; }
-  b[k] = v; await App.saveProf({binders:bs}); App.render();
+  b[k] = v; if (k === 'sort2' && !v) b.sort3 = ''; if (k === 'sort' && (v === b.sort2 || v === b.sort3)) { b.sort2 = ''; b.sort3 = ''; }
+  await App.saveProf({binders:bs}); App.render();
 };
 App.act.bAssign = async () => {
   const g = S.sub.cg; const bs = S.prof?.binders || []; const b = bs.find(x => x.id === S.sub.bid); const set = S.sub.bset || S.cat[g].expOrder[0];

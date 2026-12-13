@@ -126,7 +126,8 @@ App.pickImg = id => {
   document.getElementById('piX').onclick = () => App.close();
 };
 let pkMapP = null;
-const pkMap = () => pkMapP || (pkMapP = fetch('data/pk_img.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).catch(() => null));
+let pkMapV = null;
+const pkMap = () => pkMapP || (pkMapP = fetch('data/pk_img.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).catch(() => null).then(m => (pkMapV = m)));
 const opCards = {};
 const opCard = code => opCards[code] || (opCards[code] = enqueue('optcg', () => getJson('https://optcgapi.com/api/sets/card/' + code + '/').catch(() => null), 150)
   .then(d => Array.isArray(d) ? d.filter(x => x.card_image) : null));
@@ -177,9 +178,17 @@ App.resolveImg = (g, id) => {
 /* vignette : <img> si connue, sinon carte stylisée remplacée dès que l'image est trouvée */
 /* version japonaise de l'image One Piece pour les cartes en japonais (repli sur l'anglaise si absente) */
 const langUrl = (u, lang) => lang === 'JP' && /\/one-piece\/.*_EN\.webp$/.test(u) ? u.replace(/_EN\.webp$/, '_JP.webp') : u;
+/* adresse connue tout de suite (sans attendre) : évite l'affichage provisoire */
+const syncUrl = (g, id) => {
+  if (g === 'onepiece') { const p = App.opPick?.(id); if (p) return PC_IMG + p.h + '/240.jpg'; const m = S.cat.onepiece?.opi?.m?.[id]; return m ? 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/' + m + '_EN.webp' : null; }
+  if (g === 'pokemon' && !pkMapP) pkMap();
+  if (g === 'pokemon' && pkMapV && pkMapV[id]) return 'https://assets.tcgdex.net/en/' + pkMapV[id] + '/low.webp';
+  return null;
+};
 App.thumb = (g, id, name, cls='', lang='') => {
   if (S.prof?.noImg) return '';
-  const u0 = App.imgUrl(g, id);
+  if (!lang && g === 'onepiece') { const c = App.card(g, id); if (c && /non-english|japanese/i.test(App.expName(g, c.e))) lang = 'JP'; } // fiche des éditions asiatiques
+  const u0 = App.imgUrl(g, id) || syncUrl(g, id);
   if (u0) { const u = langUrl(u0, lang);
     const fb = u !== u0 ? `if(!this.dataset.fb){this.dataset.fb=1;this.src='${esc(u0)}';return;}` : '';
     return `<img class="cimg ${cls}" src="${esc(u)}" alt="${esc(name || '')}" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="--gc:${GAMES[g]?.c || '#888'}" onerror="${fb}this.replaceWith(Object.assign(document.createElement('span'),{className:'cimg ph ${cls}',textContent:this.alt,style:this.getAttribute('style')}))">`; }
