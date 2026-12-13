@@ -241,6 +241,17 @@ def main():
     except Exception as e:
         print("! images Pokémon :", e)
         fetch_previous(site, "pk_img.json")
+    # images One Piece : correspondance exacte fiches Cardmarket -> impressions Limitless TCG
+    try:
+        fetch_previous(site, "op_pages.json")
+        gop = os.path.join(site, "data", "g_onepiece.json")
+        if os.path.exists(gop):
+            subprocess.run([sys.executable, os.path.join(ROOT, "tools", "onepiece_images.py"), gop,
+                            os.path.join(site, "data", "op_pages.json"), os.path.join(site, "data"), "tracked.json"],
+                           check=True, timeout=3000)
+    except Exception as e:
+        print("! images One Piece :", e)
+        fetch_previous(site, "op_img.json")
     try:
         push_alerts(site)
     except Exception as e:
