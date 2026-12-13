@@ -109,6 +109,8 @@ App.opPick = id => {
   const vs = App.opVariants(id).filter(v => !v.jp && !PC_STD.test(v.label));
   return vs.length === 1 ? vs[0] : null; // une seule variante spéciale possible : on la prend
 };
+/* nouvelle correspondance publiée cette nuit : on oublie les images One Piece mémorisées */
+App.opStamp = o => { const t = o?.st?.t; if (!t || LS.get('dv_opt', 0) === t) return; Object.keys(cache).forEach(k => { if (k.startsWith('onepiece:')) delete cache[k]; }); saveCache(); LS.set('dv_opt', t); };
 App.forgetImg = (g, id) => { delete cache[key(g, id)]; saveCache(); };
 /* choix manuel de l'image parmi les variantes PriceCharting */
 App.pickImg = id => {

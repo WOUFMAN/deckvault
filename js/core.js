@@ -234,7 +234,7 @@ App.loadCat = g => {
       cat.expName[e] = best ? best[0] : 'Extension n°' + e;
     }
     cat.expOrder = Object.keys(cat.expCards).sort((a, b) => b - a);
-    if (opiP) cat.opi = await opiP;
+    if (opiP) { cat.opi = await opiP; App.opStamp?.(cat.opi); }
     S.cat[g] = cat; return cat;
   })().catch(e => { delete loading[g]; throw e; });
   return loading[g];
