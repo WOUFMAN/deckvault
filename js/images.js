@@ -102,7 +102,7 @@ const opMap = () => S.cat.onepiece?.opi ? Promise.resolve(S.cat.onepiece.opi) : 
 const PC_IMG = 'https://storage.googleapis.com/images.pricecharting.com/';
 const PC_STD = /^(|alternate art|manga( art)?|parallel)$/i;
 App.opVariants = id => { const c = App.card('onepiece', id); const code = c && opCode(c.n); const o = S.cat.onepiece?.opi;
-  return code && o && o.pc && o.pc[code] ? o.pc[code].map(([label, set, h]) => ({label, set, h, jp:/japanese|chinese/i.test(set)})) : []; };
+  return code && o && o.pc && o.pc[code] ? o.pc[code].filter(v => /^One Piece/i.test(v[1] || '')).map(([label, set, h]) => ({label, set, h, jp:/japanese|chinese/i.test(set)})) : []; };
 App.opPick = id => {
   const u = S.prof?.imgPick?.[id]; if (u) return {label:u[0], h:u[1], user:1};
   const o = S.cat.onepiece?.opi; if (!o || o.m?.[id]) return null;

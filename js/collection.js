@@ -85,11 +85,22 @@ App.act.addCard = async el => {
   const g = curGame(); const r = await App.pickCard(g, {sealed:!!el.dataset.s, title:el.dataset.s ? 'Ajouter un produit scellé' : 'Ajouter une carte'}); if (!r) return;
   lineForm(r.g, r.c, null);
 };
+/* changer la fiche Cardmarket d'une ligne (normale, alt, manga, coffret…) : prix et image suivent */
+function versionPicker(g, c, l, lid){
+  const cat = S.cat[g]; const code = App.cardCode(c); const b = App.norm(App.baseName(c.n));
+  const vs = cat.list.filter(x => code ? App.cardCode(x) === code : App.norm(App.baseName(x.n)) === b).sort((a, b2) => (App.basePrice(g, a.id) ?? 1e9) - (App.basePrice(g, b2.id) ?? 1e9)).slice(0, 80);
+  App.modal(`<h2>Quelle version as-tu ?</h2><p class="mute">${esc(App.baseName(c.n))} : chaque version a sa propre fiche Cardmarket et son propre prix. Choisis celle qui correspond à ta carte.</p>
+  <div class="cgrid">${vs.map(x => `<button class="ccard${x.id === c.id ? ' on' : ''}" data-v="${x.id}">${App.thumb(g, x.id, x.n)}<b>${esc((x.n.match(/\(V\.\d+\)/) || [''])[0] || 'Version unique')}</b><small class="mute">${esc(App.setOf(g, x.id, x.e))}</small><span class="val">${money(App.basePrice(g, x.id))}</span></button>`).join('')}</div>`);
+  $$('#mbody [data-v]').forEach(bt => bt.onclick = async () => { const nc = App.card(g, bt.dataset.v); if (!nc || nc.id === c.id) return App.close();
+    const {lid:_l, doc:_d, g:_g, e:_e, ...rest} = l; App.close();
+    await App.saveLine(g, c.e, lid, null); await App.saveLine(g, nc.e, lid, {...rest, p:nc.id, n:nc.n});
+    App.toast('Version changée : ' + money(App.basePrice(g, nc.id))); });
+}
 function lineForm(g, c, l, doc, lid){
   const isNew = !l; l = l || {p:c.id, n:c.n, q:1, l:S.prof?.deflang || 'FR', c:'NM', f:'Normale', d:today(), s:c.s ? 1 : 0};
   const binders = S.prof?.binders || [];
   const pr = App.priceArr(g, c.id);
-  App.modal(`<div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:12px"><div style="width:86px;flex:none">${App.thumb(g, c.id, c.n, '', l.l)}${g === 'onepiece' && App.opVariants?.(c.id).length ? `<button type="button" class="b" id="lnImg" style="width:100%;margin-top:6px;padding:4px;font-size:12px">Changer l’image</button>` : ''}</div><div><h2>${esc(c.n)}</h2><p class="mute">${esc(GAMES[g].name)} · ${esc(App.setOf(g, c.id, c.e))}${c.nr ? ' · ' + esc(c.nr) : ''}</p>${App.expHint(g, c.e, c.id) ? `<p class="mute" style="font-size:13px">${esc(App.expHint(g, c.e, c.id))}</p>` : ''}</div></div>
+  App.modal(`<div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:12px"><div style="width:86px;flex:none">${App.thumb(g, c.id, c.n, '', l.l)}${!isNew && !c.s ? `<button type="button" class="b" id="lnVer" style="width:100%;margin-top:6px;padding:4px;font-size:12px">Changer de version</button>` : ''}${g === 'onepiece' && App.opVariants?.(c.id).length ? `<button type="button" class="b" id="lnImg" style="width:100%;margin-top:6px;padding:4px;font-size:12px">Changer l’image</button>` : ''}</div><div><h2>${esc(c.n)}</h2><p class="mute">${esc(GAMES[g].name)} · ${esc(App.setOf(g, c.id, c.e))}${c.nr ? ' · ' + esc(c.nr) : ''}</p>${App.expHint(g, c.e, c.id) ? `<p class="mute" style="font-size:13px">${esc(App.expHint(g, c.e, c.id))}</p>` : ''}</div></div>
   <div class="cm" style="margin-bottom:12px"><div><b>${money(pr?.trend)}</b><span>tendance</span></div><div><b>${money(pr?.low)}</b><span>prix bas</span></div><div><b>${money(pr?.avg30)}</b><span>moy. 30 j</span></div>${pr?.trendf ? `<div><b>${money(pr.trendf)}</b><span>foil / reverse</span></div>` : ''}</div>
   <form id="lnF" class="form">
    <label>Quantité<input name="q" type="number" min="1" step="1" value="${l.q}" required></label>
@@ -108,6 +119,7 @@ function lineForm(g, c, l, doc, lid){
    <div class="row full"><button class="b p">${isNew ? t('Ajouter') : t('Enregistrer')}</button>${isNew ? '' : `<button type="button" class="b d" id="lnDel">${t('Supprimer')}</button>`}<a class="b" href="${App.cmUrl(g, c.id)}" target="_blank" rel="noopener">Voir sur Cardmarket</a></div>
   </form>`);
   if ($('#lnImg')) $('#lnImg').onclick = () => App.pickImg(c.id);
+  if ($('#lnVer')) $('#lnVer').onclick = () => versionPicker(g, c, l, lid);
   $('#lnF').onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target); const n = k => { const v = f.get(k); return v === '' || v == null ? null : +v; };
     const nl = {...l, q:Math.max(1, n('q') || 1), b:n('b'), v:n('v'), bd:f.get('bd') || '', o:String(f.get('o') || '').trim()};
