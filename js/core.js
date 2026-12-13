@@ -79,6 +79,7 @@ const Store = App.Store = {
     if (cfg.url && cfg.key && window.supabase) {
       this.sb = window.supabase.createClient(cfg.url, cfg.key, {auth:{persistSession:true, autoRefreshToken:true}});
       this.sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') S.recovery = true; });
+      sessionStorage.removeItem('dv_fix');
       let {data} = await this.sb.auth.getSession();
       if (!data.session) { await App.loginScreen(); ({data} = await this.sb.auth.getSession()); }
       this.uid = data.session.user.id; this.email = data.session.user.email; this.local = false;
@@ -88,6 +89,15 @@ const Store = App.Store = {
       addEventListener('online', refresh);
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
     } else {
+      // sur le vrai site, une configuration manquante = fichier mal chargé (cache, réseau) : on répare au lieu de passer en démo
+      if (/github\.io$/.test(location.hostname)) {
+        const n = +(sessionStorage.getItem('dv_fix') || 0);
+        if (n < 2) { sessionStorage.setItem('dv_fix', n + 1);
+          try { const rs = await navigator.serviceWorker?.getRegistrations?.() || []; await Promise.all(rs.map(r => r.unregister())); const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch {}
+          location.reload(); await new Promise(() => {}); }
+        document.getElementById('view').innerHTML = '<div class="empty" style="margin-top:40px">Impossible de se connecter au serveur DeckVault.<br>Vérifie ta connexion internet puis <button class="b p" onclick="sessionStorage.removeItem(\'dv_fix\');location.reload()">Réessayer</button></div>';
+        await new Promise(() => {});
+      }
       this.uid = LS.get('dv_localid') || (LS.set('dv_localid', 'local-' + rid()), LS.get('dv_localid'));
     }
     S.me = this.uid;
