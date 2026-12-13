@@ -205,6 +205,79 @@ def push_alerts(site):
     print("Notifications envoyées :", sent)
 
 
+def card_url(g, pid, op, pk):
+    """Adresse de l'image d'une carte (mêmes sources que l'appli)."""
+    if g == "onepiece" and op:
+        path = (op.get("m") or {}).get(pid)
+        if path:
+            return "https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/%s_EN.webp" % path
+        return None
+    if g == "pokemon" and pk and pk.get(pid):
+        return "https://assets.tcgdex.net/en/%s/low.webp" % pk[pid]
+    if g == "magic":
+        try:
+            d = http("https://api.scryfall.com/cards/cardmarket/" + pid, headers={"User-Agent": "DeckVault/1.0"})
+            iu = d.get("image_uris") or ((d.get("card_faces") or [{}])[0].get("image_uris")) or {}
+            return iu.get("small") or iu.get("normal")
+        except Exception:
+            return None
+    return None
+
+
+def dominant(img):
+    """Teinte dominante de l'illustration : [teinte 0-359 ou -1 si gris, saturation %, luminosité %]."""
+    import colorsys
+    im = img.convert("RGB").resize((40, 56))
+    im = im.crop((4, 6, 36, 34))  # zone de l'illustration, sans les bords ni le texte
+    bins, tot_l, n = [0.0] * 24, 0.0, 0
+    for r, g, b in im.getdata():
+        h, l, s = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+        tot_l += l; n += 1
+        if s > 0.25 and 0.15 < l < 0.85:
+            bins[int(h * 24) % 24] += s
+    if sum(bins) < n * 0.08:
+        return [-1, 0, round(100 * tot_l / max(n, 1))]
+    i = max(range(24), key=lambda k: bins[k - 1] + 2 * bins[k] + bins[(k + 1) % 24])
+    return [i * 15 + 7, round(100 * sum(bins) / n), round(100 * tot_l / max(n, 1))]
+
+
+def card_hues(site, tracked):
+    """Couleur dominante des cartes des collections (pour ranger un classeur par couleur)."""
+    try:
+        from PIL import Image
+    except ImportError:
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "pillow"], check=True, timeout=300)
+        from PIL import Image
+    import io, time
+    data = os.path.join(site, "data")
+    fetch_previous(site, "hue.json")
+    try:
+        hue = json.load(open(os.path.join(data, "hue.json")))
+    except Exception:
+        hue = {}
+    ld = lambda f: json.load(open(os.path.join(data, f))) if os.path.exists(os.path.join(data, f)) else None
+    op, pk = ld("op_img.json"), ld("pk_img.json")
+    done, t0 = 0, time.time()
+    for g, ids in tracked.items():
+        hg = hue.setdefault(g, {})
+        for pid in ids:
+            if pid in hg or time.time() - t0 > 600:
+                continue
+            u = card_url(g, pid, op, pk)
+            if not u:
+                continue
+            try:
+                req = urllib.request.Request(u, headers={"User-Agent": "DeckVault/1.0"})
+                with urllib.request.urlopen(req, timeout=20) as r:
+                    hg[pid] = dominant(Image.open(io.BytesIO(r.read())))
+                done += 1
+            except Exception as e:
+                print("  ! couleur %s/%s : %s" % (g, pid, e))
+            time.sleep(0.15)
+    json.dump(hue, open(os.path.join(data, "hue.json"), "w"), separators=(",", ":"))
+    print("Couleurs des cartes : %d nouvelles" % done)
+
+
 VAPID = ("", "")
 
 
@@ -247,12 +320,19 @@ def main():
         fetch_previous(site, "op_pages.json")
         gop = os.path.join(site, "data", "g_onepiece.json")
         if os.path.exists(gop):
+            quick = ENV("GITHUB_EVENT_NAME") == "push"  # mise à jour de l'appli : publication rapide, le gros du travail se fait la nuit
+            env = {**os.environ, **({"OP_IMG_BUDGET": "240", "OP_ART_BUDGET": "60"} if quick else {})}
             subprocess.run([sys.executable, os.path.join(ROOT, "tools", "onepiece_images.py"), gop,
                             os.path.join(site, "data", "op_pages.json"), os.path.join(site, "data"), "tracked.json"],
-                           check=True, timeout=3000)
+                           check=True, timeout=3000, env=env)
     except Exception as e:
         print("! images One Piece :", e)
         fetch_previous(site, "op_img.json")
+    try:
+        card_hues(site, tr)
+    except Exception as e:
+        print("! couleurs des cartes :", e)
+        fetch_previous(site, "hue.json")
     try:
         push_alerts(site)
     except Exception as e:

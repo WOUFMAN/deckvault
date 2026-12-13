@@ -18,7 +18,8 @@ BASE = "https://onepiece.limitlesstcg.com/cards/"
 UA = "DeckVault/1.0 (appli de collection entre amis; une page par carte, cache local)"
 CODE_RE = re.compile(r"\(([A-Z]{1,4}\d{0,3}-\d{2,4})\)")
 V_NAME = re.compile(r"\(V\.\s*(\d+)\)")
-BUDGET = float(os.environ.get("OP_IMG_BUDGET", "1500"))  # secondes par nuit
+BUDGET = float(os.environ.get("OP_IMG_BUDGET", "1500"))
+ART_BUDGET = float(os.environ.get("OP_ART_BUDGET", "900"))  # secondes par nuit
 DELAY = 0.5
 REFRESH = 14 * 86400  # relit une carte dont une fiche n'a pas trouvé d'image
 
@@ -176,7 +177,7 @@ def main():
                 art_todo.append((code, x[0]))
     an = 0
     for code, v in art_todo:
-        if time.time() - start > BUDGET + 900 or errs >= 15:
+        if time.time() - start > BUDGET + ART_BUDGET or errs >= 15:
             break
         try:
             pg = fetch(code + ("?v=%d" % v if v else ""))
@@ -195,7 +196,7 @@ def main():
     for code in pc_codes:
         if code in pc and now - pc[code].get("t", 0) < REFRESH and pc[code].get("i"):
             continue
-        if pc_err >= 5 or time.time() - start > BUDGET + 600:
+        if pc_err >= 5 or time.time() - start > BUDGET + ART_BUDGET + 300:
             break
         try:
             req = urllib.request.Request(PC_SEARCH + code, headers={"User-Agent": UA})
