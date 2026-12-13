@@ -89,7 +89,7 @@ function lineForm(g, c, l, doc, lid){
   const isNew = !l; l = l || {p:c.id, n:c.n, q:1, l:S.prof?.deflang || 'FR', c:'NM', f:'Normale', d:today(), s:c.s ? 1 : 0};
   const binders = S.prof?.binders || [];
   const pr = App.priceArr(g, c.id);
-  App.modal(`<div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:12px"><div style="width:86px;flex:none">${App.thumb(g, c.id, c.n, '', l.l)}</div><div><h2>${esc(c.n)}</h2><p class="mute">${esc(GAMES[g].name)} · ${esc(App.setOf(g, c.id, c.e))}${c.nr ? ' · ' + esc(c.nr) : ''}</p>${App.expHint(g, c.e, c.id) ? `<p class="mute" style="font-size:13px">${esc(App.expHint(g, c.e, c.id))}</p>` : ''}</div></div>
+  App.modal(`<div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:12px"><div style="width:86px;flex:none">${App.thumb(g, c.id, c.n, '', l.l)}${g === 'onepiece' && App.opVariants?.(c.id).length ? `<button type="button" class="b" id="lnImg" style="width:100%;margin-top:6px;padding:4px;font-size:12px">Changer l’image</button>` : ''}</div><div><h2>${esc(c.n)}</h2><p class="mute">${esc(GAMES[g].name)} · ${esc(App.setOf(g, c.id, c.e))}${c.nr ? ' · ' + esc(c.nr) : ''}</p>${App.expHint(g, c.e, c.id) ? `<p class="mute" style="font-size:13px">${esc(App.expHint(g, c.e, c.id))}</p>` : ''}</div></div>
   <div class="cm" style="margin-bottom:12px"><div><b>${money(pr?.trend)}</b><span>tendance</span></div><div><b>${money(pr?.low)}</b><span>prix bas</span></div><div><b>${money(pr?.avg30)}</b><span>moy. 30 j</span></div>${pr?.trendf ? `<div><b>${money(pr.trendf)}</b><span>foil / reverse</span></div>` : ''}</div>
   <form id="lnF" class="form">
    <label>Quantité<input name="q" type="number" min="1" step="1" value="${l.q}" required></label>
@@ -107,6 +107,7 @@ function lineForm(g, c, l, doc, lid){
    <label class="full">Note<input name="o" value="${esc(l.o || '')}" maxlength="200"></label>
    <div class="row full"><button class="b p">${isNew ? t('Ajouter') : t('Enregistrer')}</button>${isNew ? '' : `<button type="button" class="b d" id="lnDel">${t('Supprimer')}</button>`}<a class="b" href="${App.cmUrl(g, c.id)}" target="_blank" rel="noopener">Voir sur Cardmarket</a></div>
   </form>`);
+  if ($('#lnImg')) $('#lnImg').onclick = () => App.pickImg(c.id);
   $('#lnF').onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target); const n = k => { const v = f.get(k); return v === '' || v == null ? null : +v; };
     const nl = {...l, q:Math.max(1, n('q') || 1), b:n('b'), v:n('v'), bd:f.get('bd') || '', o:String(f.get('o') || '').trim()};
@@ -141,12 +142,13 @@ App.act.cardInfo = async el => {
   <div class="cinfo">${S.prof?.noImg ? '' : `<div>${App.thumb(g, id, c.n)}</div>`}<div>
   <div class="cm">${[['trend','Tendance'],['low','Prix bas'],['avg1','Moy. 1 j'],['avg7','Moy. 7 j'],['avg30','Moy. 30 j'],['trendf','Foil / reverse']].filter(([k]) => pr[k] != null).map(([k, n]) => `<div><b>${money(pr[k])}</b><span>${n}</span></div>`).join('') || '<div>Pas de prix publié</div>'}</div>
   <h3 style="margin-top:14px">${h && h.length > 1 ? 'Historique de la tendance' : 'Moyennes récentes'}</h3><svg id="ciC" class="chart" style="height:150px"></svg>
-  <div class="row" style="margin-top:12px"><button class="b p" id="ciAdd">+ Collection</button><button class="b" id="ciWish">+ Wishlist</button><button class="b" id="ciAl">Créer une alerte</button><a class="b" href="${App.cmUrl(g, id)}" target="_blank" rel="noopener">Cardmarket</a></div></div></div>`, () => {
+  <div class="row" style="margin-top:12px"><button class="b p" id="ciAdd">+ Collection</button><button class="b" id="ciWish">+ Wishlist</button><button class="b" id="ciAl">Créer une alerte</button>${g === 'onepiece' && App.opVariants?.(id).length ? '<button class="b" id="ciImg">Choisir l’image</button>' : ''}<a class="b" href="${App.cmUrl(g, id)}" target="_blank" rel="noopener">Cardmarket</a></div></div></div>`, () => {
     App.lineChart($('#ciC'), pts, {h:150, fmtX:x => /^\d{4}-/.test(x) ? App.fmtDate(x) : x, fmtY:v => money(v)});
   });
   $('#ciAdd').onclick = () => lineForm(g, c, null);
   $('#ciWish').onclick = () => wishForm(g, c);
   $('#ciAl').onclick = () => alertForm(g, c);
+  if ($('#ciImg')) $('#ciImg').onclick = () => App.pickImg(id);
 };
 
 /* ---------- ajout par extension ---------- */

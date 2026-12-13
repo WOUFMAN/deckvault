@@ -211,6 +211,7 @@ App.loadCat = g => {
   if (S.cat[g]) return Promise.resolve(S.cat[g]);
   if (loading[g]) return loading[g];
   loading[g] = (async () => {
+    const opiP = g === 'onepiece' ? fetch('data/op_img.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).catch(() => null) : null;
     const res = await fetch('data/g_' + g + '.json', {cache:'no-cache'});
     if (!res.ok) throw new Error('catalogue indisponible');
     let txt;
@@ -233,6 +234,7 @@ App.loadCat = g => {
       cat.expName[e] = best ? best[0] : 'Extension n°' + e;
     }
     cat.expOrder = Object.keys(cat.expCards).sort((a, b) => b - a);
+    if (opiP) cat.opi = await opiP;
     S.cat[g] = cat; return cat;
   })().catch(e => { delete loading[g]; throw e; });
   return loading[g];
@@ -241,7 +243,7 @@ App.progress = (g, n) => { const el = document.getElementById('prog-' + g); if (
 App.card = (g, id) => S.cat[g]?.byId.get(+id) || null;
 App.expName = (g, e) => S.cat[g]?.expName[e] || ('Extension n°' + e);
 /* provenance précise d'une carte (coffret, starter, lot promo…) si connue, sinon son extension */
-App.setOf = (g, id, e) => S.cat[g]?.src?.[id] || App.expName(g, e ?? App.card(g, id)?.e);
+App.setOf = (g, id, e) => (g === 'onepiece' && App.opPick?.(id)?.label) || S.cat[g]?.src?.[id] || App.expName(g, e ?? App.card(g, id)?.e);
 App.search = (g, q, opt={}) => {
   const cat = S.cat[g]; if (!cat) return [];
   const words = norm(q).split(' ').filter(Boolean); if (!words.length) return [];

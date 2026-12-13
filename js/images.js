@@ -4,9 +4,9 @@
    Les images ne sont cherchées que pour les cartes affichées à l'écran, puis gardées en cache. */
 {
 const {esc, norm, GAMES} = App; const S = App.S; const LS = App.LS;
-const CACHE_KEY = 'dv_img6'; const RETRY = 7 * 864e5;
+const CACHE_KEY = 'dv_img7'; const RETRY = 7 * 864e5;
 let cache = LS.get(CACHE_KEY, {});
-['dv_img2','dv_img3','dv_img4','dv_img5'].forEach(k => { try { localStorage.removeItem(k); } catch {} });
+['dv_img2','dv_img3','dv_img4','dv_img5','dv_img6'].forEach(k => { try { localStorage.removeItem(k); } catch {} });
 const saveCache = App.debounce(() => { try { LS.set(CACHE_KEY, cache); } catch { cache = {}; } }, 1500);
 const key = (g, id) => g + ':' + id;
 App.IMG_GAMES = ['magic', 'pokemon', 'onepiece', 'lorcana'];
@@ -43,6 +43,8 @@ const R = {
   onepiece: async c => {
     const code = opCode(c.n); if (!code) return '';
     // correspondance exacte construite chaque nuit depuis Limitless TCG (fiche Cardmarket -> impression)
+    const pick = App.opPick(c.id);
+    if (pick) return PC_IMG + pick.h + '/240.jpg';
     const om = await opMap();
     if (om && om.m && (c.id in om.m)) return om.m[c.id] ? 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/' + om.m[c.id] + '_EN.webp' : '';
     return opGuess(c, code).then(u => u ? {u, tmp:1} : '');
@@ -95,7 +97,32 @@ const R2 = {
 };
 Object.assign(R, R2);
 let opMapP = null;
-const opMap = () => opMapP || (opMapP = fetch('data/op_img.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).catch(() => null));
+const opMap = () => S.cat.onepiece?.opi ? Promise.resolve(S.cat.onepiece.opi) : opMapP || (opMapP = fetch('data/op_img.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).catch(() => null));
+/* One Piece : variantes PriceCharting (promos, coffrets… absents de Limitless) */
+const PC_IMG = 'https://storage.googleapis.com/images.pricecharting.com/';
+const PC_STD = /^(|alternate art|manga( art)?|parallel)$/i;
+App.opVariants = id => { const c = App.card('onepiece', id); const code = c && opCode(c.n); const o = S.cat.onepiece?.opi;
+  return code && o && o.pc && o.pc[code] ? o.pc[code].map(([label, set, h]) => ({label, set, h, jp:/japanese|chinese/i.test(set)})) : []; };
+App.opPick = id => {
+  const u = S.prof?.imgPick?.[id]; if (u) return {label:u[0], h:u[1], user:1};
+  const o = S.cat.onepiece?.opi; if (!o || o.m?.[id]) return null;
+  const vs = App.opVariants(id).filter(v => !v.jp && !PC_STD.test(v.label));
+  return vs.length === 1 ? vs[0] : null; // une seule variante spéciale possible : on la prend
+};
+App.forgetImg = (g, id) => { delete cache[key(g, id)]; saveCache(); };
+/* choix manuel de l'image parmi les variantes PriceCharting */
+App.pickImg = id => {
+  const vs = App.opVariants(id); const cur = S.prof?.imgPick?.[id]; const c = App.card('onepiece', id);
+  vs.sort((a, b) => a.jp - b.jp || PC_STD.test(a.label) - PC_STD.test(b.label));
+  App.modal(`<h2>Choisir l'image</h2><p class="mute">${esc(c?.n || '')} : touche la version que tu possèdes. Images et noms de variantes : PriceCharting.</p>
+  <div class="cgrid">${vs.map((v, i) => `<button class="ccard${cur && cur[1] === v.h ? ' on' : ''}" data-i="${i}"><img class="cimg" src="${PC_IMG + v.h}/240.jpg" alt="" loading="lazy" referrerpolicy="no-referrer"><b>${esc(v.label || 'Version normale')}</b><small class="mute">${esc(v.set)}</small></button>`).join('')}</div>
+  <div class="row" style="margin-top:12px">${cur ? '<button class="b" id="piClr">Retirer mon choix</button>' : ''}<button class="b" id="piX">Annuler</button></div>`);
+  const save = async val => { const ip = {...(S.prof?.imgPick || {})}; if (val) ip[id] = val; else delete ip[id];
+    await App.saveProf({imgPick:ip}); App.forgetImg('onepiece', id); App.close(); App.render(); };
+  document.querySelectorAll('.modal .ccard[data-i], #modal .ccard[data-i]').forEach(b => b.onclick = () => { const v = vs[+b.dataset.i]; save([v.label || 'Version normale', v.h]); });
+  const clr = document.getElementById('piClr'); if (clr) clr.onclick = () => save(null);
+  document.getElementById('piX').onclick = () => App.close();
+};
 let pkMapP = null;
 const pkMap = () => pkMapP || (pkMapP = fetch('data/pk_img.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).catch(() => null));
 const opCards = {};
@@ -167,5 +194,5 @@ function load(el){
 }
 App.scanImgs = root => { (root || document).querySelectorAll('span.cimg[data-img]:not([data-seen])').forEach(el => { el.dataset.seen = 1; if (!App.IMG_GAMES.includes(el.dataset.img.split(':')[0])) return; io ? io.observe(el) : load(el); }); };
 let raf = 0; new MutationObserver(() => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; App.scanImgs(); }); }).observe(document.body, {childList:true, subtree:true});
-App.clearImgCache = () => { cache = {}; LS.set(CACHE_KEY, {}); LS.set(PK_KEY, {}); ['dv_img2','dv_img3','dv_img4','dv_img5'].forEach(k => localStorage.removeItem(k)); };
+App.clearImgCache = () => { cache = {}; LS.set(CACHE_KEY, {}); LS.set(PK_KEY, {}); ['dv_img2','dv_img3','dv_img4','dv_img5','dv_img6'].forEach(k => localStorage.removeItem(k)); };
 }
