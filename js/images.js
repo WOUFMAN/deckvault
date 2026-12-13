@@ -1,10 +1,10 @@
 /* DeckVault – images des cartes.
-   Sources libres d'usage pour ce type d'appli : Scryfall (Magic), pokemontcg.io (Pokémon),
+   Sources libres d'usage pour ce type d'appli : Scryfall (Magic), TCGdex (Pokémon),
    optcgapi.com (One Piece), Lorcast (Lorcana). Les autres jeux affichent une carte stylisée.
    Les images ne sont cherchées que pour les cartes affichées à l'écran, puis gardées en cache. */
 {
 const {esc, norm, GAMES} = App; const S = App.S; const LS = App.LS;
-const CACHE_KEY = 'dv_img2'; const RETRY = 7 * 864e5;
+const CACHE_KEY = 'dv_img3'; const RETRY = 7 * 864e5;
 let cache = LS.get(CACHE_KEY, {});
 const saveCache = App.debounce(() => { try { LS.set(CACHE_KEY, cache); } catch { cache = {}; } }, 1500);
 const key = (g, id) => g + ':' + id;
@@ -42,11 +42,20 @@ const R = {
   onepiece: async c => {
     const code = opCode(c.n); if (!code) return '';
     const vs = await opCard(code);
-    if (!vs || !vs.length) return 'https://optcgapi.com/media/static/Card_Images/' + code + '.jpg';
-    const p = pickByRank(vs, rankOf('onepiece', c), v => v.market_price);
+    if (!vs || !vs.length) return '';
+    // on ne garde que les impressions de la même extension que la fiche Cardmarket : sinon pas d'image plutôt qu'une mauvaise
+    const exp = App.expName('onepiece', c.e); const ecode = (exp.match(/^([A-Z]{2,4}\d{1,3})\b/) || [])[1];
+    const ne = norm(exp.replace(/^[A-Z0-9]+ · /, '')).replace(/[^a-z0-9 ]/g, '');
+    const m = vs.filter(v => { const sid = norm(v.set_id || '').replace(/-(?=\d)/g, ''); const sn = norm(v.set_name || '').replace(/[^a-z0-9 ]/g, '');
+      return (ecode && sid.split(/[^a-z0-9]+/).some(p => p === norm(ecode))) || (sn && ne && (ne.includes(sn) || sn.includes(ne))); });
+    if (!m.length) return '';
+    const p = pickByRank(m, rankOf('onepiece', c), v => v.market_price);
     return p ? p.card_image : '';
   },
   pokemon: async c => {
+    const map = await pkMap();
+    if (map && map[c.id]) return 'https://assets.tcgdex.net/en/' + map[c.id] + '/low.webp';
+    if (map && !App.S.sub.pkFallback) return ''; // carte absente de TCGdex (souvent une édition asiatique)
     const setName = App.expName('pokemon', c.e).replace(/\s*\(.*\)$/, '').replace(/^[A-Z0-9]{2,6} · /, '');
     const set = await pkSet(setName);
     const base = norm(App.baseName(c.n));
@@ -69,6 +78,8 @@ const R = {
     return iu ? (iu.normal || iu.small || '') : '';
   },
 };
+let pkMapP = null;
+const pkMap = () => pkMapP || (pkMapP = fetch('data/pk_img.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).catch(() => null));
 const opCards = {};
 const opCard = code => opCards[code] || (opCards[code] = enqueue('optcg', () => getJson('https://optcgapi.com/api/sets/card/' + code + '/').catch(() => null), 150)
   .then(d => Array.isArray(d) ? d.filter(x => x.card_image) : null));
@@ -111,7 +122,9 @@ App.resolveImg = (g, id) => {
   if (!R[g]) return Promise.resolve('');
   if (pending[k]) return pending[k];
   const c = App.card(g, id); if (!c) return Promise.resolve('');
-  return pending[k] = R[g](c).catch(() => null).then(u => { delete pending[k]; if (u === null) return ''; cache[k] = {u, t:Date.now()}; saveCache(); return u; });
+  return pending[k] = R[g](c).catch(() => null).then(u => { delete pending[k];
+    if (u === null) { cache[k] = {u:'', t:Date.now() - RETRY + 864e5}; saveCache(); return ''; } // erreur réseau : on réessaiera demain
+    cache[k] = {u, t:Date.now()}; saveCache(); return u; });
 };
 /* vignette : <img> si connue, sinon carte stylisée remplacée dès que l'image est trouvée */
 App.thumb = (g, id, name, cls='') => {

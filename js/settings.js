@@ -40,7 +40,7 @@ App.views.profil = () => {
 
   <div class="sec"><h2>Mes données</h2></div>
   <div class="row"><button class="b" data-act="expColl">${t('Exporter')} collection (CSV)</button><button class="b" data-act="expTours">${t('Exporter')} tournois (CSV)</button><button class="b" data-act="expPdf">Inventaire PDF (assurance)</button></div>
-  <p class="mute" style="font-size:13px;margin-top:10px">Images des cartes : Scryfall (Magic), pokemontcg.io (Pokémon), optcgapi.com (One Piece), Lorcast (Lorcana). Les autres jeux affichent une carte stylisée. Images © leurs éditeurs respectifs.</p>
+  <p class="mute" style="font-size:13px;margin-top:10px">Images des cartes : Scryfall (Magic), TCGdex (Pokémon), optcgapi.com (One Piece), Lorcast (Lorcana). Les autres jeux affichent une carte stylisée. Images © leurs éditeurs respectifs.</p>
   <p class="mute" style="font-size:13px;margin-top:10px">${S.meta?.updated ? `Prix Cardmarket mis à jour le ${App.fmtDate(S.meta.updated)}.` : ''} ${S.meta?.games ? Object.entries(S.meta.games).map(([g, m]) => `${esc(GAMES[g]?.name || g)} : ${m.cards} cartes`).join(' · ') : ''}</p>
 
   <div class="sec"><h2>Installer l’appli</h2></div>
