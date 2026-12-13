@@ -18,7 +18,7 @@ BASE = "https://onepiece.limitlesstcg.com/cards/"
 UA = "DeckVault/1.0 (appli de collection entre amis; une page par carte, cache local)"
 CODE_RE = re.compile(r"\(([A-Z]{1,4}\d{0,3}-\d{2,4})\)")
 V_NAME = re.compile(r"\(V\.\s*(\d+)\)")
-BUDGET = float(os.environ.get("OP_IMG_BUDGET", "1200"))  # secondes par nuit
+BUDGET = float(os.environ.get("OP_IMG_BUDGET", "1500"))  # secondes par nuit
 DELAY = 0.5
 REFRESH = 14 * 86400  # relit une carte dont une fiche n'a pas trouvé d'image
 
@@ -40,7 +40,10 @@ def parse(page):
         if not cm:
             continue
         vv = re.search(r"-V(\d+)$", cm.group(2))
-        out.append([v, cm.group(1), int(vv.group(1)) if vv else 0])
+        lm = re.search(r"<td[^>]*>\s*<a[^>]*>(.*?)</a>", row, re.S)
+        label = re.sub(r"<span[^>]*>.*?</span>", "", lm.group(1), flags=re.S) if lm else ""
+        label = re.sub(r"\s+", " ", H.unescape(re.sub(r"<[^>]+>", "", label))).strip()
+        out.append([v, cm.group(1), int(vv.group(1)) if vv else 0, label])
     return folder, out
 
 
@@ -55,7 +58,7 @@ def match(products, pages):
     by_code = defaultdict(list)
     for pid, (code, exp, V) in products.items():
         by_code[code].append((pid, exp, V))
-    votes = defaultdict(Counter)
+    votes = defaultdict(Counter)  # extension Cardmarket <-> nom d'extension dans les liens Limitless (votes pondérés)
     for code, ours in by_code.items():
         pg = pages.get(code)
         if not pg:
@@ -63,10 +66,11 @@ def match(products, pages):
         for V in {o[2] for o in ours}:
             a = [o for o in ours if o[2] == V]
             b = [x for x in pg["v"] if x[2] == V]
-            if len(a) == 1 and len(b) == 1:
-                votes[a[0][1]][b[0][1]] += 1
+            for o in a:
+                for x in b:
+                    votes[o[1]][x[1]] += 1.0 / (len(a) * len(b))
     exp2slug = {e: c.most_common(1)[0][0] for e, c in votes.items()}
-    out = {}
+    out, labels = {}, {}
     for code, ours in by_code.items():
         pg = pages.get(code)
         if not pg:
@@ -75,17 +79,15 @@ def match(products, pages):
         for pid, exp, V in ours:
             cand = [x for x in pg["v"] if x[2] == V]
             if exp in exp2slug:
-                same = [x for x in cand if x[1] == exp2slug[exp]]
-                if same:
-                    cand = same
-                elif len([o for o in ours if o[2] == V]) > 1:
-                    cand = []  # plusieurs fiches pour une seule impression connue : on ne devine pas
+                cand = [x for x in cand if x[1] == exp2slug[exp]]  # sinon impression inconnue de Limitless : pas d'image plutôt qu'une fausse
             if len({x[0] for x in cand}) == 1:
                 v = cand[0][0]
                 out[pid] = "%s/%s%s" % (folder, code, "_p%d" % v if v else "")
+                if exp in exp2slug and len(cand[0]) > 3 and cand[0][3]:
+                    labels[pid] = cand[0][3]
             else:
                 out[pid] = ""
-    return out, exp2slug
+    return out, exp2slug, labels
 
 
 def main():
@@ -104,12 +106,13 @@ def main():
             pages = json.load(open(pfile)).get("pages", {})
         except Exception:
             pages = {}
-    prev, _ = match(products, pages)
+    prev, _, _ = match(products, pages)
     now = int(time.time())
     codes = {c for c, _, _ in products.values()}
     tr_codes = {products[p][0] for p in tracked if p in products}
     unmatched = {products[p][0] for p, u in prev.items() if not u}
-    todo = sorted(c for c in codes if c not in pages)
+    old_fmt = {c for c in codes if c in pages and any(len(x) < 4 for x in pages[c]["v"])}
+    todo = sorted(c for c in codes if c not in pages or c in old_fmt)
     todo.sort(key=lambda c: c not in tr_codes)
     todo += sorted((c for c in unmatched if c in pages and now - pages[c].get("t", 0) > REFRESH),
                    key=lambda c: (c not in tr_codes, pages[c].get("t", 0)))
@@ -131,14 +134,28 @@ def main():
             errs += 1
             print("  ! %s : %s" % (code, e))
         time.sleep(DELAY)
-    m, exp2slug = match(products, pages)
+    m, exp2slug, labels = match(products, pages)
     ok = sum(1 for u in m.values() if u)
     print("Images One Piece : %d pages lues cette nuit (%d restantes), %d/%d fiches avec image"
           % (n, max(0, len(todo) - n), ok, len(products)))
     json.dump({"pages": pages}, open(os.path.join(outdir, "op_pages.json"), "w"), separators=(",", ":"))
-    names = {e: s.replace("-", " ") for e, s in exp2slug.items()}
-    json.dump({"m": {k: u for k, u in m.items()}, "x": names},
-              open(os.path.join(outdir, "op_img.json"), "w"), separators=(",", ":"))
+    json.dump({"m": m}, open(os.path.join(outdir, "op_img.json"), "w"), separators=(",", ":"))
+    # noms précis : extension (starter, booster...) et, pour les extensions fourre-tout, coffret d'origine de chaque carte
+    by_exp = defaultdict(list)
+    for pid, lab in labels.items():
+        by_exp[products[pid][1]].append(lab)
+    exps = g.setdefault("exps", {})
+    for e, labs in by_exp.items():
+        top, n_top = Counter(labs).most_common(1)[0]
+        if n_top >= 0.8 * len(labs) and n_top >= 2:
+            cur = exps.get(str(e), "")
+            pre = re.match(r"^([A-Z]{2,4}\d{1,3})(?: · | )", cur)
+            suf = re.search(r"\s*\((Non-English|Asia[^)]*|English Version|Japanese|Chinese)\)$", cur)
+            exps[str(e)] = (pre.group(0) if pre and pre.group(1) not in top else "") + top + (suf.group(0) if suf else "")
+    g["src"] = {pid: lab for pid, lab in labels.items() if lab != re.sub(r"\s*\([^)]*\)$", "", re.sub(r"^[A-Z]{2,4}\d{1,3}(?: · | )", "", exps.get(str(products[pid][1]), "")))}
+    json.dump(g, open(gfile, "w"), ensure_ascii=False, separators=(",", ":"))
+    print("Noms précis : %d extensions renommées, %d cartes avec leur coffret d'origine" % (
+        sum(1 for e in by_exp if str(e) in exps), len(g["src"])))
 
 
 if __name__ == "__main__":
