@@ -4,7 +4,7 @@
    Les images ne sont cherchées que pour les cartes affichées à l'écran, puis gardées en cache. */
 {
 const {esc, norm, GAMES} = App; const S = App.S; const LS = App.LS;
-const CACHE_KEY = 'dv_img4'; const RETRY = 7 * 864e5;
+const CACHE_KEY = 'dv_img5'; const RETRY = 7 * 864e5;
 let cache = LS.get(CACHE_KEY, {});
 const saveCache = App.debounce(() => { try { LS.set(CACHE_KEY, cache); } catch { cache = {}; } }, 1500);
 const key = (g, id) => g + ':' + id;
@@ -49,7 +49,9 @@ const R = {
     const m = vs.filter(v => { const sid = norm(v.set_id || '').replace(/-(?=\d)/g, ''); const sn = norm(v.set_name || '').replace(/[^a-z0-9 ]/g, '');
       return (ecode && sid.split(/[^a-z0-9]+/).some(p => p === norm(ecode))) || (sn && ne && (ne.includes(sn) || sn.includes(ne))); });
     if (!m.length) return '';
-    const p = pickByRank(m, rankOf('onepiece', c), v => v.market_price);
+    const rk = rankOf('onepiece', c);
+    if (m.length === 1 && rk.i > 0) return ''; // version spéciale inconnue de la base : pas d'image plutôt qu'une fausse
+    const p = pickByRank(m, rk, v => v.market_price);
     if (!p) return '';
     // images sans filigrane hébergées par Limitless TCG : <set>/<code>[_pN]_EN.webp
     const id = ((p.card_image_id || '').match(/^([A-Z]{1,4}\d{0,3}-\d{2,4}(?:_[pr]\d+)?)/) || [])[1] || code;
