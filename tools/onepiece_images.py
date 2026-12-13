@@ -53,6 +53,33 @@ def fetch(code):
         return r.read().decode("utf-8", "replace")
 
 
+PC_SEARCH = "https://www.pricecharting.com/search-products?type=prices&q="
+
+
+def parse_pc(page, code):
+    """Résultats PriceCharting pour un numéro de carte -> [[variante, set, image], ...] (pas de prix)."""
+    out = []
+    for m in re.finditer(r'<tr id="product-\d+"[^>]*>(.*?)</tr>', page, re.S):
+        row = m.group(1)
+        t = re.search(r'<td class="title"[^>]*>.*?<a[^>]*>(.*?)</a>', row, re.S)
+        c = re.search(r'<td class="console[^"]*"[^>]*>.*?<a[^>]*>(.*?)</a>', row, re.S)
+        i = re.search(r'images\.pricecharting\.com/([A-Za-z0-9]+)/\d+\.jpg', row)
+        if not (t and i):
+            continue
+        title = H.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", t.group(1)))).strip()
+        if code not in title:
+            continue
+        lab = re.search(r"\[([^\]]+)\]", title)
+        out.append([lab.group(1) if lab else "", H.unescape(re.sub(r"<[^>]+>", "", c.group(1))).strip() if c else "", i.group(1)])
+    if not out:  # un seul résultat : PriceCharting ouvre directement la fiche
+        t = re.search(r"<title>(.*?) Prices \| (.*?) \|", page, re.S)
+        i = re.search(r'images\.pricecharting\.com/([A-Za-z0-9]+)/\d+\.jpg', page)
+        if t and i and code in t.group(1):
+            lab = re.search(r"\[([^\]]+)\]", t.group(1))
+            out.append([lab.group(1) if lab else "", H.unescape(t.group(2)).strip(), i.group(1)])
+    return out
+
+
 def match(products, pages):
     """products: {pid: (code, exp, V)} ; pages: {code: {"f":..., "v":[[v, slug, V]]}} -> {pid: path}"""
     by_code = defaultdict(list)
@@ -100,12 +127,13 @@ def main():
         if m:
             v = V_NAME.search(r[1])
             products[str(r[0])] = (m.group(1), r[2], int(v.group(1)) if v else 0)
-    pages = {}
+    pages, pc = {}, {}
     if os.path.exists(pfile):
         try:
-            pages = json.load(open(pfile)).get("pages", {})
+            old = json.load(open(pfile))
+            pages, pc = old.get("pages", {}), old.get("pc", {})
         except Exception:
-            pages = {}
+            pages, pc = {}, {}
     prev, _, _ = match(products, pages)
     now = int(time.time())
     codes = {c for c, _, _ in products.values()}
@@ -135,11 +163,31 @@ def main():
             print("  ! %s : %s" % (code, e))
         time.sleep(DELAY)
     m, exp2slug, labels = match(products, pages)
+    # cartes des collections sans image Limitless (promos, coffrets...) : variantes et images PriceCharting
+    pc_codes = sorted({products[p][0] for p in tracked if p in products and not m.get(p)})
+    pc_ok = pc_err = 0
+    for code in pc_codes:
+        if code in pc and now - pc[code].get("t", 0) < REFRESH and pc[code].get("i"):
+            continue
+        if pc_err >= 5 or time.time() - start > BUDGET + 600:
+            break
+        try:
+            req = urllib.request.Request(PC_SEARCH + code, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                pc[code] = {"t": now, "i": parse_pc(r.read().decode("utf-8", "replace"), code)}
+            pc_ok += 1
+        except Exception as e:
+            pc_err += 1
+            print("  ! PriceCharting %s : %s" % (code, e))
+        time.sleep(1.5)
+    print("PriceCharting : %d cartes lues, %d erreurs" % (pc_ok, pc_err))
     ok = sum(1 for u in m.values() if u)
     print("Images One Piece : %d pages lues cette nuit (%d restantes), %d/%d fiches avec image"
           % (n, max(0, len(todo) - n), ok, len(products)))
-    json.dump({"pages": pages}, open(os.path.join(outdir, "op_pages.json"), "w"), separators=(",", ":"))
-    json.dump({"m": m}, open(os.path.join(outdir, "op_img.json"), "w"), separators=(",", ":"))
+    json.dump({"pages": pages, "pc": pc}, open(os.path.join(outdir, "op_pages.json"), "w"), separators=(",", ":"))
+    pcs = {c: pc[c]["i"] for c in pc if pc[c].get("i")}
+    json.dump({"m": m, "pc": pcs, "st": {"pages": len(pages), "pc": len(pcs), "pc_ok": pc_ok, "pc_err": pc_err, "t": now}},
+              open(os.path.join(outdir, "op_img.json"), "w"), separators=(",", ":"))
     # noms précis : extension (starter, booster...) et, pour les extensions fourre-tout, coffret d'origine de chaque carte
     by_exp = defaultdict(list)
     for pid, lab in labels.items():
