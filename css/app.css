@@ -111,6 +111,7 @@ td{padding:8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:right;fo
 .ccard small{font-size:12px}
 .ccard .qty{position:absolute;top:6px;left:6px;background:rgb(0 0 0/.75);color:#fff;font-weight:800;font-size:12px;padding:2px 7px;border-radius:999px}
 .ccard .val{font-weight:800;font-size:14px}
+.ccard .val small{font-weight:500;font-size:11px;color:var(--mute,#888);margin-left:5px}
 .cinfo{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
 @media(min-width:620px){.cinfo{grid-template-columns:220px minmax(0,1fr)}}
 .cinfo .cimg{max-width:260px;margin:0 auto;box-shadow:var(--sh)}
