@@ -134,11 +134,11 @@ App.act.editLine = el => {
 
 /* ---------- fiche carte (prix + historique) ---------- */
 App.act.cardInfo = async el => {
-  const g = el.dataset.g, id = +el.dataset.p; await App.loadCat(g).catch(() => {}); const c = App.card(g, id); if (!c) return App.toast('Carte introuvable dans le catalogue');
+  const g = el.dataset.g, id = +el.dataset.p; await App.loadCat(g).catch(() => {}); App.loadArt(g); const c = App.card(g, id); if (!c) return App.toast('Carte introuvable dans le catalogue');
   const pr = App.priceArr(g, id) || {}; const h = App.hist(g, id);
   const owned = sum(App.lines(g).filter(l => l.p === id).map(l => l.q || 0));
   const pts = h && h.length > 1 ? h : [['−30 j', pr.avg30], ['−7 j', pr.avg7], ['−1 j', pr.avg1], ['tendance', pr.trend]].filter(x => x[1] != null);
-  App.modal(`<h2>${esc(c.n)}</h2><p class="mute">${esc(GAMES[g].name)} · ${esc(App.setOf(g, c.id, c.e))}${c.nr ? ' · ' + esc(c.nr) : ''}${owned ? ` · <b>${owned} en collection</b>` : ''}</p>${App.expHint(g, c.e, c.id) ? `<p class="mute" style="font-size:13px;margin-top:-6px">${esc(App.expHint(g, c.e, c.id))}</p>` : ''}
+  App.modal(`<h2>${esc(c.n)}</h2><p class="mute">${esc(GAMES[g].name)} · ${esc(App.setOf(g, c.id, c.e))}${c.nr ? ' · ' + esc(c.nr) : ''}${App.artistOf(g, id) ? ' · illustrée par ' + esc(App.artistOf(g, id)) : ''}${owned ? ` · <b>${owned} en collection</b>` : ''}</p>${App.expHint(g, c.e, c.id) ? `<p class="mute" style="font-size:13px;margin-top:-6px">${esc(App.expHint(g, c.e, c.id))}</p>` : ''}
   <div class="cinfo">${S.prof?.noImg ? '' : `<div>${App.thumb(g, id, c.n)}</div>`}<div>
   <div class="cm">${[['trend','Tendance'],['low','Prix bas'],['avg1','Moy. 1 j'],['avg7','Moy. 7 j'],['avg30','Moy. 30 j'],['trendf','Foil / reverse']].filter(([k]) => pr[k] != null).map(([k, n]) => `<div><b>${money(pr[k])}</b><span>${n}</span></div>`).join('') || '<div>Pas de prix publié</div>'}</div>
   <h3 style="margin-top:14px">${h && h.length > 1 ? 'Historique de la tendance' : 'Moyennes récentes'}</h3><svg id="ciC" class="chart" style="height:150px"></svg>

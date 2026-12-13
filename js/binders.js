@@ -2,7 +2,7 @@
 {
 const {$, $$, esc, t, money, GAMES, sum, today, norm} = App; const S = App.S;
 const FMTS = {4:[2, 2], 9:[3, 3], 12:[4, 3], 16:[4, 4], 18:[3, 3]}; // 18 = 9 cases recto + 9 verso (pages « side-loading » comptées par face)
-const SORTS_G = {onepiece:{crew:'Par équipage (affinités entre personnages)'}, pokemon:{dex:'Par numéro de Pokédex', ptype:'Par type de Pokémon'}};
+const SORTS_G = {onepiece:{crew:'Par équipage (affinités entre personnages)', artist:'Par illustrateur'}, pokemon:{dex:'Par numéro de Pokédex', ptype:'Par type de Pokémon', artist:'Par illustrateur'}};
 const SORTS = {set:'Par extension et numéro', master:'Master set (cases vides pour les manquantes)', value:'Par valeur (les plus chères au centre du classeur)', name:'Par nom / personnage', rarity:'Par rareté puis numéro', date:'Par date d’ajout', manual:'Manuel : je place mes cartes moi-même (comme mon vrai classeur)'};
 const SOURCES = {binder:'Les cartes déjà dans ce classeur', unsorted:'Mes cartes pas encore rangées', game:'Toute ma collection de ce jeu', set:'Une extension précise'};
 const numKey = c => { const s = (c && (c.nr || (c.n.match(/\(([A-Z]{0,5}\d{0,3}[a-z]?-?\d+[a-z]?)\)/) || [])[1])) || ''; const m = s.match(/(\d+)\D*$/); return [s.replace(/\d+\D*$/, ''), m ? +m[1] : 1e6]; };
@@ -61,6 +61,9 @@ const planItems = (g, b0, set) => {
       seq = [{label:'Pokémon (ordre du Pokédex)', xs:pk}]; const m = {}; rest.forEach(x => (m[info(x).label] = m[info(x).label] || []).push(x)); Object.entries(m).forEach(([l, xs]) => seq.push({label:l, xs:xs.sort((a, c) => a.c.n.localeCompare(c.c.n))})); }
     else { const m = {}; units.forEach(x => { const i = info(x); const k = i.type; (m[k] = m[k] || {label:i.typeName || i.label, xs:[]}).xs.push(x); });
       seq = Object.keys(m).sort((a, c) => a - c).map(k => ({label:m[k].label, xs:m[k].xs.sort((a, c) => info(a).dex - info(c).dex || cmpNum(a.c, c.c))})); } }
+  else if (b.sort === 'artist') { App.loadArt(g); const m = {};
+    units.forEach(x => { const a = App.artistOf(g, x.c.id) || ''; (m[a] = m[a] || []).push(x); });
+    seq = Object.keys(m).sort((a, c) => (!a) - (!c) || a.localeCompare(c)).map(a => ({label:a || 'Illustrateur inconnu', xs:m[a].sort((x, y) => cmpNum(x.c, y.c))})); }
   else if (b.sort === 'rarity') seq = [{xs:units.sort((a, b2) => rarIdx(b2.c.ra) - rarIdx(a.c.ra) || cmpNum(a.c, b2.c))}];
   else if (b.sort === 'name') seq = [{xs:units.sort((a, b2) => App.baseName(a.c.n).localeCompare(App.baseName(b2.c.n)) || cmpNum(a.c, b2.c))}];
   else if (b.sort === 'date') seq = [{xs:units.sort((a, b2) => (a.l.d || '').localeCompare(b2.l.d || ''))}];
@@ -186,6 +189,7 @@ const tips = (b, used, cap) => {
   const tp = [];
   tp.push(`Le plan utilise ${used} face(s) sur ${cap} disponibles${cap > used ? `, il te reste ${cap - used} face(s) pour les prochaines sorties` : ''}.`);
   if (b.sort === 'value') tp.push('Les cartes les plus chères sont placées au milieu du classeur et au centre des pages, là où elles subissent le moins de frottements et de chocs.');
+  if (b.sort === 'artist') tp.push('Chaque illustrateur commence sur une nouvelle page (si l’option est cochée). Les cartes dont l’illustrateur n’est pas encore connu sont regroupées à la fin.');
   if (b.sort === 'crew') tp.push('Chaque équipage commence sur une nouvelle page, et les équipages alliés se suivent (Chapeau de paille, Supernovas, Roux, Barbe Blanche, Révolutionnaires…), pour feuilleter le classeur comme l’histoire.');
   if (b.sort === 'dex' || b.sort === 'ptype') tp.push('Les dresseurs, objets et énergies sont regroupés à la fin.');
   if (b.sort === 'master') tp.push('Les cases en pointillés sont réservées aux cartes qui te manquent : laisse-les vides pour voir ce qu’il te reste à trouver.');

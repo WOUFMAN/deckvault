@@ -223,7 +223,7 @@ App.loadCat = g => {
     } else txt = await res.text();
     App.progress(g, null);
     const d = JSON.parse(txt);
-    const cat = {g, date:d.date, exps:d.exps || {}, traits:d.traits || {}, src:d.src || {}, byId:new Map(), list:[], sealed:[], prices:d.prices || {}, keys:d.priceKeys || ['trend','low','avg1','avg7','avg30','avg','trendf','lowf','avg30f'], expCards:{}};
+    const cat = {g, date:d.date, exps:d.exps || {}, traits:d.traits || {}, src:d.src || {}, art:d.art || {}, byId:new Map(), list:[], sealed:[], prices:d.prices || {}, keys:d.priceKeys || ['trend','low','avg1','avg7','avg30','avg','trendf','lowf','avg30f'], expCards:{}};
     for (const r of d.cards) { const c = {id:r[0], n:r[1], e:r[2], nr:r[3] || '', ra:r[4] || '', k:norm(r[1])}; cat.byId.set(c.id, c); cat.list.push(c); (cat.expCards[c.e] = cat.expCards[c.e] || []).push(c); }
     for (const r of d.sealed || []) { const c = {id:r[0], n:r[1], e:r[2], cat:r[3] || '', k:norm(r[1]), s:1}; cat.byId.set(c.id, c); cat.sealed.push(c); }
     cat.expName = {};
@@ -242,6 +242,9 @@ App.loadCat = g => {
 App.progress = (g, n) => { const el = document.getElementById('prog-' + g); if (el) el.textContent = n == null ? '' : '(' + (n / 1e6).toFixed(1) + ' Mo)'; };
 App.card = (g, id) => S.cat[g]?.byId.get(+id) || null;
 App.expName = (g, e) => S.cat[g]?.expName[e] || ('Extension n°' + e);
+/* illustrateur d'une carte (One Piece : Limitless TCG, Pokémon : TCGdex) */
+App.artistOf = (g, id) => S.cat[g]?.art?.[id] || (g === 'pokemon' ? S.pkArt?.[id] : '') || '';
+App.loadArt = g => { if (g !== 'pokemon' || S.pkArt || App._pkArtP) return; App._pkArtP = fetch('data/pk_art.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => { S.pkArt = j; App.render(); }); };
 /* provenance précise d'une carte (coffret, starter, lot promo…) si connue, sinon son extension */
 App.setOf = (g, id, e) => (g === 'onepiece' && App.opPick?.(id)?.label) || S.cat[g]?.src?.[id] || App.expName(g, e ?? App.card(g, id)?.e);
 App.search = (g, q, opt={}) => {
