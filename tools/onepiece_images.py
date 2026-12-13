@@ -73,14 +73,14 @@ def parse_pc(page, code):
         if not (t and i):
             continue
         title = H.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", t.group(1)))).strip()
-        if code not in title:
-            continue
+        if code not in title or (c and not re.sub(r"<[^>]+>", "", c.group(1)).strip().lower().startswith("one piece")):
+            continue  # même numéro dans un autre jeu (Digimon, Gundam...)
         lab = re.search(r"\[([^\]]+)\]", title)
         out.append([lab.group(1) if lab else "", H.unescape(re.sub(r"<[^>]+>", "", c.group(1))).strip() if c else "", i.group(1)])
     if not out:  # un seul résultat : PriceCharting ouvre directement la fiche
         t = re.search(r"<title>(.*?) Prices \| (.*?) \|", page, re.S)
         i = re.search(r'images\.pricecharting\.com/([A-Za-z0-9]+)/\d+\.jpg', page)
-        if t and i and code in t.group(1):
+        if t and i and code in t.group(1) and t.group(2).strip().lower().startswith("one piece"):
             lab = re.search(r"\[([^\]]+)\]", t.group(1))
             out.append([lab.group(1) if lab else "", H.unescape(t.group(2)).strip(), i.group(1)])
     return out
@@ -256,7 +256,7 @@ def main():
     print("Images One Piece : %d pages lues cette nuit (%d restantes), %d/%d fiches avec image"
           % (n, max(0, len(todo) - n), ok, len(products)))
     json.dump({"pages": pages, "pc": pc}, open(os.path.join(outdir, "op_pages.json"), "w"), separators=(",", ":"))
-    pcs = {c: pc[c]["i"] for c in pc if pc[c].get("i")}
+    pcs = {c: [v for v in pc[c]["i"] if v[1].lower().startswith("one piece")] for c in pc if pc[c].get("i")}
     json.dump({"m": m, "pc": pcs, "st": {"pages": len(pages), "pc": len(pcs), "pc_ok": pc_ok, "pc_err": pc_err, "t": now}},
               open(os.path.join(outdir, "op_img.json"), "w"), separators=(",", ":"))
     # noms précis : extension (starter, booster...) et, pour les extensions fourre-tout, coffret d'origine de chaque carte
