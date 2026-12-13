@@ -40,8 +40,9 @@ const GAMES = App.GAMES = {
     exempt: n => /^(snow-covered\s+)?(plains|island|swamp|mountain|forest|wastes|plaine|île|marais|montagne|forêt|terres désolées)$/i.test(n.replace(/\s*\(V\.\d+\)/,''))},
   yugioh: {name:'Yu-Gi-Oh!', short:'YGO', c:'#6b3fa0', cm:'YuGiOh', zones:['main','extra','side'], fmts:['Avancé','TCG','OCG','Libre'], max:3, size:[40,60], extra:15, side:15},
   swu: {name:'Star Wars Unlimited', short:'SWU', c:'#2a6fd6', cm:'StarWarsUnlimited', zones:['leader','base','main','side'], fmts:['Premier','Twin Suns','Libre'], max:3, size:[50,null], side:10, need:{leader:1, base:1}},
+  riftbound: {name:'Riftbound', short:'RB', c:'#0f9a8e', cm:'Riftbound', zones:['legend','champion','main','runes','battlefields','side'], fmts:['Constructed','Libre'], max:3, size:[40,null], side:8, need:{legend:1, champion:1, runes:12, battlefields:3}},
 };
-App.ZONES = {main:'Deck principal', leader:'Leader', base:'Base', side:'Side deck', extra:'Extra deck', commander:'Commandant'};
+App.ZONES = {main:'Deck principal', leader:'Leader', base:'Base', side:'Side deck', extra:'Extra deck', commander:'Commandant', legend:'Légende', champion:'Champion choisi', runes:'Deck de runes', battlefields:'Champs de bataille'};
 App.CONDS = [['MT','Mint'],['NM','Near Mint'],['EX','Excellent'],['GD','Good'],['LP','Light Played'],['PL','Played'],['PO','Poor']];
 App.CCOEF = {MT:1, NM:1, EX:.85, GD:.7, LP:.6, PL:.45, PO:.3};
 App.LANGS = ['FR','EN','JP','DE','IT','ES','PT','KO','ZH'];

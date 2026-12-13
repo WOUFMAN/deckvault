@@ -11,7 +11,7 @@ const count = (d, z) => sum((d.cards || []).filter(c => !z || c.z === z).map(c =
 
 App.validate = d => {
   const G = GAMES[d.g]; const err = [];
-  const main = count(d, 'main');
+  const main = count(d, 'main') + (d.g === 'riftbound' ? count(d, 'champion') : 0); // Riftbound : le champion choisi compte dans les 40
   if (d.g === 'magic' && d.fmt === 'Commander') {
     const tot = count(d); if (tot !== 100) err.push(`Commander : 100 cartes au total (actuellement ${tot})`);
     if (count(d, 'commander') < 1) err.push('Il faut un commandant');
@@ -24,7 +24,8 @@ App.validate = d => {
     if (G.extra && count(d, 'extra') > G.extra) err.push(`Extra deck : ${G.extra} cartes maximum`);
   }
   const lim = d.g === 'magic' && d.fmt === 'Commander' ? 1 : G.max;
-  const by = {}; (d.cards || []).filter(c => !['leader','base','commander'].includes(c.z)).forEach(c => { const k = App.baseName(c.n); by[k] = (by[k] || 0) + c.q; });
+  const by = {}; (d.cards || []).filter(c => !['leader','base','commander','legend','runes','battlefields'].includes(c.z)).forEach(c => { const k = App.baseName(c.n); by[k] = (by[k] || 0) + c.q; });
+  if (d.g === 'riftbound' && d.fmt !== 'Libre') { const bf = {}; (d.cards || []).filter(c => c.z === 'battlefields').forEach(c => { const k = App.baseName(c.n); bf[k] = (bf[k] || 0) + c.q; }); Object.entries(bf).forEach(([k, n]) => { if (n > 1) err.push(`Champs de bataille : ${k} en ${n} exemplaires (ils doivent être tous différents)`); }); }
   if (d.fmt !== 'Libre') Object.entries(by).forEach(([k, n]) => { if (n > lim && !(G.exempt && G.exempt(k))) err.push(`${k} : ${n} exemplaires (max ${lim})`); });
   return err;
 };
@@ -70,7 +71,7 @@ App.act.newDeck = () => {
 /* ---------- import / export de decklist ---------- */
 function importList(g, txt){
   const cat = S.cat[g]; const out = []; const ko = []; let z = 'main';
-  const zmap = {leader:'leader', main:'main', 'main deck':'main', deck:'main', mainboard:'main', extra:'extra', 'extra deck':'extra', side:'side', sideboard:'side', 'side deck':'side', commander:'commander', commandant:'commander', base:'base'};
+  const zmap = {leader:'leader', main:'main', 'main deck':'main', deck:'main', mainboard:'main', extra:'extra', 'extra deck':'extra', side:'side', sideboard:'side', 'side deck':'side', commander:'commander', commandant:'commander', base:'base', legend:'legend', 'champion legend':'legend', legende:'legend', champion:'champion', 'chosen champion':'champion', 'champion choisi':'champion', runes:'runes', rune:'runes', 'rune deck':'runes', battlefields:'battlefields', battlefield:'battlefields', 'champs de bataille':'battlefields'};
   for (let line of txt.split(/\r?\n/)) {
     line = line.trim(); if (!line || line.startsWith('//') || line.startsWith('#')) continue;
     if (/^(pok[eé]mon|trainers?|energy|dresseurs?|[ée]nergies?|total cards|cartes)\s*[:(-]?\s*\d*\)?$/i.test(line)) continue;
@@ -119,7 +120,7 @@ const save = async d => { d.upd = new Date().toISOString(); await App.saveDeck(d
 App.act.dkQ = async el => { const d = {...curDeck()}; d.cards = (d.cards || []).map(c => ({...c})); const c = d.cards.find(x => x.p === +el.dataset.p && x.z === el.dataset.z); if (!c) return; c.q += +el.dataset.d; if (c.q <= 0) d.cards = d.cards.filter(x => x !== c); await save(d); };
 App.act.dkAdd = async el => { const d0 = curDeck(); const r = await App.pickCard(d0.g, {title:'Ajouter au ' + App.ZONES[el.dataset.z].toLowerCase()}); if (!r) return; App.close();
   const d = {...curDeck()}; d.cards = (d.cards || []).map(c => ({...c})); const z = el.dataset.z; const ex = d.cards.find(x => x.p === r.c.id && x.z === z);
-  if (ex) ex.q++; else d.cards.push({p:r.c.id, n:r.c.n, q:['leader','base','commander'].includes(z) ? 1 : (GAMES[d.g].max || 4), z}); await save(d); App.toast('Ajoutée'); };
+  if (ex) ex.q++; else d.cards.push({p:r.c.id, n:r.c.n, q:['leader','base','commander','legend','champion','battlefields'].includes(z) ? 1 : z === 'runes' ? 6 : (GAMES[d.g].max || 4), z}); await save(d); App.toast('Ajoutée'); };
 App.act.dkEdit = () => { const d = curDeck();
   App.modal(`<h2>${t('Modifier')}</h2><form id="deF" class="form"><label class="full">Nom<input name="n" value="${esc(d.name)}" required maxlength="60"></label><label>Format<select name="f">${GAMES[d.g].fmts.map(f => `<option ${f === d.fmt ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select></label><button class="b p full">${t('Enregistrer')}</button></form>`);
   $('#deF').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); App.close(); await save({...curDeck(), name:String(f.get('n')).trim(), fmt:f.get('f')}); }; };
