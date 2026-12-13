@@ -1,0 +1,72 @@
+# DeckVault : chaque nuit, télécharge les prix Cardmarket, envoie les alertes et publie le site sur GitHub Pages.
+name: Mise à jour et publication
+
+on:
+  schedule:
+    - cron: "40 4 * * *"   # tous les jours vers 5h40 (heure de Paris en hiver)
+  push:
+    branches: [main]
+  workflow_dispatch:        # bouton « Run workflow » pour lancer à la main
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: pages
+        uses: actions/configure-pages@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installer l'envoi de notifications
+        run: pip install "pywebpush==2.0.3"
+
+      - name: Prix Cardmarket, historique et alertes
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          VAPID_PUBLIC_KEY: ${{ vars.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_CONTACT: ${{ vars.VAPID_CONTACT }}
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+        run: python tools/nightly.py --site _site
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      # GitHub met en pause les tâches planifiées d'un projet sans activité depuis 60 jours :
+      # un commit vide tous les ~50 jours garde la mise à jour quotidienne active.
+      - name: Garder la tâche planifiée active
+        if: github.event_name == 'schedule'
+        run: |
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt 4320000 ]; then
+            git config user.name "deckvault-bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "Maintien de la mise à jour quotidienne"
+            git push
+          fi
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
