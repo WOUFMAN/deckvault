@@ -1,0 +1,152 @@
+/* DeckVault – decks : construction, règles, import/export, comparaison collection, versions */
+{
+const {$, $$, esc, t, money, GAMES, sum, today, norm} = App; const S = App.S;
+S.sub.dg = S.sub.dg || '';
+
+const minByBase = g => { const cat = S.cat[g]; if (!cat) return {}; if (cat._mb) return cat._mb; const m = {};
+  for (const c of cat.list) { const k = norm(App.baseName(c.n)); const p = App.basePrice(g, c.id); if (p != null && (m[k] == null || p < m[k].p)) m[k] = {p, id:c.id}; }
+  return cat._mb = m; };
+const ownedByBase = g => { const m = {}; App.lines(g).forEach(l => { if (l.s) return; const c = App.card(g, l.p); const k = norm(App.baseName(c ? c.n : l.n)); m[k] = (m[k] || 0) + (l.q || 0); }); return m; };
+const count = (d, z) => sum((d.cards || []).filter(c => !z || c.z === z).map(c => c.q || 0));
+
+App.validate = d => {
+  const G = GAMES[d.g]; const err = [];
+  const main = count(d, 'main');
+  if (d.g === 'magic' && d.fmt === 'Commander') {
+    const tot = count(d); if (tot !== 100) err.push(`Commander : 100 cartes au total (actuellement ${tot})`);
+    if (count(d, 'commander') < 1) err.push('Il faut un commandant');
+  } else if (d.fmt !== 'Libre') {
+    const [mn, mx] = G.size;
+    if (mn === mx && main !== mn) err.push(`Le deck principal doit faire ${mn} cartes (actuellement ${main})`);
+    else { if (mn && main < mn) err.push(`Minimum ${mn} cartes dans le deck principal (actuellement ${main})`); if (mx && main > mx) err.push(`Maximum ${mx} cartes (actuellement ${main})`); }
+    for (const [z, n] of Object.entries(G.need || {})) { const c = count(d, z); if (c !== n) err.push(`${App.ZONES[z]} : il en faut exactement ${n} (actuellement ${c})`); }
+    if (G.side && count(d, 'side') > G.side) err.push(`Side deck : ${G.side} cartes maximum`);
+    if (G.extra && count(d, 'extra') > G.extra) err.push(`Extra deck : ${G.extra} cartes maximum`);
+  }
+  const lim = d.g === 'magic' && d.fmt === 'Commander' ? 1 : G.max;
+  const by = {}; (d.cards || []).filter(c => !['leader','base','commander'].includes(c.z)).forEach(c => { const k = App.baseName(c.n); by[k] = (by[k] || 0) + c.q; });
+  if (d.fmt !== 'Libre') Object.entries(by).forEach(([k, n]) => { if (n > lim && !(G.exempt && G.exempt(k))) err.push(`${k} : ${n} exemplaires (max ${lim})`); });
+  return err;
+};
+App.deckNeeds = d => { // ce qu'il manque par rapport à la collection
+  const own = ownedByBase(d.g), mb = minByBase(d.g); const need = {};
+  (d.cards || []).forEach(c => { const k = norm(App.baseName(c.n)); need[k] = need[k] || {n:App.baseName(c.n), q:0, p:c.p}; need[k].q += c.q; });
+  const miss = []; let have = 0, tot = 0, cost = 0;
+  for (const k in need) { const n = need[k]; const o = Math.min(own[k] || 0, n.q); have += o; tot += n.q; if (o < n.q) { const pr = mb[k]?.p ?? App.basePrice(d.g, n.p); miss.push({...n, miss:n.q - o, pr}); cost += (pr || 0) * (n.q - o); } }
+  return {miss, have, tot, cost, pct:App.pct(have, tot)};
+};
+App.deckValue = d => sum((d.cards || []).map(c => (App.basePrice(d.g, c.p) || 0) * c.q));
+
+/* ---------- liste des decks ---------- */
+App.views.decks = () => {
+  const gl = App.gameList(); const g = S.sub.dg;
+  let ds = Object.values(S.decks).filter(d => !g || d.g === g).sort((a, b) => (b.upd || '').localeCompare(a.upd || ''));
+  ds.forEach(d => App.need(d.g));
+  const st = App.tourStats ? App.tourStats(Object.values(S.tours), {}) : null;
+  return `<div class="sec" style="margin-top:4px"><h1>${t('Decks')}</h1><button class="b p" data-act="newDeck">+ ${t('Nouveau deck')}</button></div>
+  <div class="tabs"><button class="tab ${!g ? 'on' : ''}" data-act="dGame" data-g="">${t('Tous les jeux')}</button>${gl.map(k => `<button class="tab ${k === g ? 'on' : ''}" data-act="dGame" data-g="${k}">${esc(GAMES[k].name)}</button>`).join('')}</div>
+  <div class="grid">${ds.map(d => { const ok = S.cat[d.g]; const v = ok ? App.validate(d) : []; const nd = ok ? App.deckNeeds(d) : null; const ds2 = st?.byDeck?.[d.id];
+    const lead = (d.cards || []).find(c => ['leader','commander'].includes(c.z));
+    return `<a class="card" href="#deck-${esc(d.id)}" style="text-decoration:none;display:grid;gap:6px;border-left:6px solid ${GAMES[d.g].c}"><div class="row sp"><b style="font-size:18px">${esc(d.name)}</b><span class="chip">${esc(GAMES[d.g].short)} · ${esc(d.fmt || '')}</span></div>
+    ${lead ? `<small>${esc(App.ZONES[lead.z])} : ${esc(App.baseName(lead.n))}</small>` : ''}
+    <small>${count(d)} cartes · ${ok ? (v.length ? `<span class="L">${v.length} problème(s)</span>` : '<span class="W">valide</span>') : '…'}${ds2 ? ` · ${ds2.wr} % de victoires (${ds2.m} matchs)` : ''}</small>
+    ${nd ? `<div class="bar"><i style="width:${nd.pct}%"></i></div><small>${nd.pct} % possédé${nd.cost ? ` · ${money(nd.cost)} pour compléter` : ''}</small>` : ''}</a>`; }).join('') || '<div class="empty">Aucun deck. Crée ton premier deck ou importe une decklist.</div>'}</div>`;
+};
+App.act.dGame = el => { S.sub.dg = el.dataset.g; App.render(); };
+App.act.newDeck = () => {
+  const gl = App.gameList(); const g0 = S.sub.dg || gl[0];
+  App.modal(`<h2>${t('Nouveau deck')}</h2><form id="ndF" class="form"><label>Jeu<select name="g" id="ndG">${gl.map(k => `<option value="${k}" ${k === g0 ? 'selected' : ''}>${esc(GAMES[k].name)}</option>`).join('')}</select></label>
+  <label>Format<select name="f" id="ndFm"></select></label><label class="full">Nom<input name="n" required maxlength="60" placeholder="ex. Luffy violet, Dragapult ex…"></label>
+  <label class="full">Decklist à importer (optionnel)<textarea name="l" rows="5" placeholder="4 Monkey.D.Luffy (OP09-061)&#10;4xOP01-016"></textarea></label><button class="b p full">Créer</button></form>`);
+  const fm = () => { $('#ndFm').innerHTML = GAMES[$('#ndG').value].fmts.map(f => `<option>${esc(f)}</option>`).join(''); }; fm(); $('#ndG').onchange = fm;
+  $('#ndF').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); const g = f.get('g');
+    const d = {id:App.rid(), g, name:String(f.get('n')).trim(), fmt:f.get('f'), cards:[], notes:'', created:today(), upd:new Date().toISOString(), versions:[]};
+    const txt = String(f.get('l') || '').trim();
+    App.close();
+    if (txt) { await App.loadCat(g); const r = importList(g, txt); d.cards = r.cards; if (r.ko.length) App.toast(r.ko.length + ' ligne(s) non reconnue(s)'); }
+    await App.saveDeck(d); App.go('deck-' + d.id); };
+};
+
+/* ---------- import / export de decklist ---------- */
+function importList(g, txt){
+  const cat = S.cat[g]; const out = []; const ko = []; let z = 'main';
+  const zmap = {leader:'leader', main:'main', 'main deck':'main', deck:'main', mainboard:'main', extra:'extra', 'extra deck':'extra', side:'side', sideboard:'side', 'side deck':'side', commander:'commander', commandant:'commander', base:'base'};
+  for (let line of txt.split(/\r?\n/)) {
+    line = line.trim(); if (!line || line.startsWith('//') || line.startsWith('#')) continue;
+    if (/^(pok[eé]mon|trainers?|energy|dresseurs?|[ée]nergies?|total cards|cartes)\s*[:(-]?\s*\d*\)?$/i.test(line)) continue;
+    const hz = norm(line.replace(/[:\-=]+$/, '').replace(/\(\d+\)$/, '').trim()); if (zmap[hz]) { z = zmap[hz]; continue; }
+    let m = line.match(/^(\d+)\s*x?\s*(.+)$/i) || null; let q, name;
+    if (m) { q = +m[1]; name = m[2]; } else if ((m = line.match(/^(.+?)\s+x?(\d+)$/i))) { q = +m[2]; name = m[1]; } else { q = 1; name = line; }
+    name = name.replace(/\s+\[[^\]]*\]$/, '').trim();
+    const code = (name.match(/\b([A-Z]{1,5}\d{0,3}[a-z]?-\d{2,4}[a-z]?)\b/i) || [])[1];
+    let c = null;
+    if (code) { const cu = code.toUpperCase(); c = cat.list.filter(x => x.n.toUpperCase().includes(cu) || (x.nr || '').toUpperCase() === cu).sort((a, b) => a.n.length - b.n.length)[0]; }
+    if (!c) { const k = norm(name.replace(/\s+[A-Z]{2,5}\s+\d+[a-z]?$/i, '')); const cs = cat.list.filter(x => norm(App.baseName(x.n)) === k || x.k === k); c = cs.sort((a, b) => (App.basePrice(g, a.id) ?? 1e9) - (App.basePrice(g, b.id) ?? 1e9))[0]; }
+    if (!c) { const k = norm(name); c = cat.list.find(x => x.k.startsWith(k)); }
+    if (!c) { ko.push(line); continue; }
+    let zz = z; if (g === 'onepiece' && z === 'main' && !out.some(x => x.z === 'leader') && /leader/i.test(line)) zz = 'leader';
+    const ex = out.find(x => x.p === c.id && x.z === zz); if (ex) ex.q += q; else out.push({p:c.id, n:c.n, q, z:zz});
+  }
+  return {cards:out, ko};
+}
+const exportList = d => GAMES[d.g].zones.map(z => { const cs = (d.cards || []).filter(c => c.z === z); return cs.length ? `${App.ZONES[z]} (${sum(cs.map(c => c.q))})\n` + cs.map(c => `${c.q} ${c.n}`).join('\n') : ''; }).filter(Boolean).join('\n\n');
+
+/* ---------- éditeur de deck ---------- */
+App.views.deck = () => {
+  const d = S.decks[S.arg]; if (!d) return S.ready.decks ? '<div class="empty">Deck introuvable. <a href="#decks">Retour aux decks</a></div>' : '<div class="boot">Chargement…</div>';
+  if (!App.need(d.g)) return `<div class="empty">Chargement du catalogue ${esc(GAMES[d.g].name)} <span id="prog-${d.g}"></span>…</div>`;
+  const G = GAMES[d.g]; const v = App.validate(d); const nd = App.deckNeeds(d);
+  const own = ownedByBase(d.g);
+  const st = App.tourStats ? App.tourStats(Object.values(S.tours).filter(x => x.deck === d.id), {}) : null;
+  const zone = z => { const cs = (d.cards || []).filter(c => c.z === z); return `<div class="sec"><h3>${App.ZONES[z]} <span class="mute">(${sum(cs.map(c => c.q))})</span></h3><button class="b s" data-act="dkAdd" data-z="${z}">+ ${t('Ajouter')}</button></div>
+    <div class="list">${cs.map(c => { const k = norm(App.baseName(c.n)); const o = own[k] || 0; return `<div class="li"><span class="t"><b>${esc(c.n)}</b><small>${money(App.basePrice(d.g, c.p))} · ${o >= c.q ? '<span class="W">possédée</span>' : `<span class="L">${o}/${c.q} possédée(s)</span>`}</small></span><span class="cnt"><button data-act="dkQ" data-p="${c.p}" data-z="${z}" data-d="-1" aria-label="retirer">−</button><b>${c.q}</b><button data-act="dkQ" data-p="${c.p}" data-z="${z}" data-d="1" aria-label="ajouter">+</button></span></div>`; }).join('') || '<div class="empty" style="padding:14px">Vide</div>'}</div>`; };
+  const vers = (d.versions || []).slice().reverse();
+  return `<a href="#decks" class="b s" style="margin-bottom:10px">← ${t('Decks')}</a>
+  <div class="hero" style="margin-top:0;background:${G.c};color:#fff"><small>${esc(G.name)} · ${esc(d.fmt || '')}</small><h1 style="margin:4px 0">${esc(d.name)}</h1><div class="chg">${count(d)} cartes · valeur ${money(App.deckValue(d))} · ${nd.pct} % possédé${st && st.m ? ` · ${st.wr} % de victoires sur ${st.m} matchs` : ''}</div></div>
+  <div class="row"><button class="b" data-act="dkEdit">${t('Modifier')}</button><button class="b" data-act="dkImport">${t('Importer')}</button><button class="b" data-act="dkExport">${t('Exporter')}</button><button class="b" data-act="dkVersion">Enregistrer une version</button><button class="b d" data-act="dkDel">${t('Supprimer')}</button></div>
+  ${v.length ? `<div class="note" style="margin-top:12px;border-color:var(--loss)"><b>Deck non valide :</b><br>${v.map(esc).join('<br>')}</div>` : `<div class="note" style="margin-top:12px;border-color:var(--win)">Deck valide pour le format ${esc(d.fmt || '')}.</div>`}
+  ${G.zones.map(zone).join('')}
+  <div class="sec"><h2>Comparaison avec ma collection</h2></div>
+  <div class="kpis"><div class="kpi"><b>${nd.have}/${nd.tot}</b><span>cartes possédées</span></div><div class="kpi"><b>${money(nd.cost)}</b><span>pour compléter (prix les plus bas, toutes versions)</span></div></div>
+  ${nd.miss.length ? `<div class="list" style="margin-top:8px">${nd.miss.map(m => `<button class="li" data-act="cardInfo" data-g="${d.g}" data-p="${m.p}"><span class="t"><b>${m.miss}× ${esc(m.n)}</b><small>manquante(s)</small></span><span class="v">${money(m.pr)}</span></button>`).join('')}</div><button class="b" data-act="dkWish" style="margin-top:8px">Ajouter les manquantes à ma wishlist</button>` : ''}
+  <div class="sec"><h2>Notes</h2></div><textarea id="dkNotes" placeholder="Plan de jeu, mulligans, choix de cartes…">${esc(d.notes || '')}</textarea><button class="b s" data-act="dkSaveNotes" style="margin-top:6px">Enregistrer les notes</button>
+  <div class="sec"><h2>Historique des versions</h2></div>
+  <div class="list">${vers.map(x => `<details class="card"><summary style="cursor:pointer;font-weight:700;min-height:32px">v${x.v} · ${App.fmtDate(x.date)}${x.note ? ' · ' + esc(x.note) : ''}</summary>${diffHtml(x.diff)}</details>`).join('') || '<div class="empty">Aucune version enregistrée. Clique sur « Enregistrer une version » après chaque changement de liste.</div>'}</div>`;
+};
+const diffHtml = df => !df || (!df.add.length && !df.rem.length) ? '<p class="mute" style="margin:8px 0 0">Version initiale ou sans changement.</p>' : `<div style="margin-top:8px">${df.add.map(x => `<div class="W">+${x.q} ${esc(x.n)}</div>`).join('')}${df.rem.map(x => `<div class="L">−${x.q} ${esc(x.n)}</div>`).join('')}</div>`;
+const curDeck = () => S.decks[S.arg];
+const save = async d => { d.upd = new Date().toISOString(); await App.saveDeck(d); App.rerender(); };
+App.act.dkQ = async el => { const d = {...curDeck()}; d.cards = (d.cards || []).map(c => ({...c})); const c = d.cards.find(x => x.p === +el.dataset.p && x.z === el.dataset.z); if (!c) return; c.q += +el.dataset.d; if (c.q <= 0) d.cards = d.cards.filter(x => x !== c); await save(d); };
+App.act.dkAdd = async el => { const d0 = curDeck(); const r = await App.pickCard(d0.g, {title:'Ajouter au ' + App.ZONES[el.dataset.z].toLowerCase()}); if (!r) return; App.close();
+  const d = {...curDeck()}; d.cards = (d.cards || []).map(c => ({...c})); const z = el.dataset.z; const ex = d.cards.find(x => x.p === r.c.id && x.z === z);
+  if (ex) ex.q++; else d.cards.push({p:r.c.id, n:r.c.n, q:['leader','base','commander'].includes(z) ? 1 : (GAMES[d.g].max || 4), z}); await save(d); App.toast('Ajoutée'); };
+App.act.dkEdit = () => { const d = curDeck();
+  App.modal(`<h2>${t('Modifier')}</h2><form id="deF" class="form"><label class="full">Nom<input name="n" value="${esc(d.name)}" required maxlength="60"></label><label>Format<select name="f">${GAMES[d.g].fmts.map(f => `<option ${f === d.fmt ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select></label><button class="b p full">${t('Enregistrer')}</button></form>`);
+  $('#deF').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); App.close(); await save({...curDeck(), name:String(f.get('n')).trim(), fmt:f.get('f')}); }; };
+App.act.dkImport = () => { const d = curDeck();
+  App.modal(`<h2>Importer une decklist</h2><p class="mute">Une carte par ligne : « 4 Nom », « 4x Nom », « Nom x4 » ou un code (« 4xOP01-016 »). Les titres Leader / Main / Side / Extra changent de zone.</p><textarea id="diT" rows="10"></textarea>
+  <div class="seg" style="margin:10px 0"><button class="on" data-m="rep">Remplacer la liste</button><button data-m="add">Ajouter à la liste</button></div><button class="b p" id="diGo">Importer</button><div id="diR"></div>`);
+  let mode = 'rep'; $$('#mbody [data-m]').forEach(b => b.onclick = () => { mode = b.dataset.m; $$('#mbody [data-m]').forEach(x => x.classList.toggle('on', x === b)); });
+  $('#diGo').onclick = async () => { const r = importList(d.g, $('#diT').value); const nd = {...curDeck()}; nd.cards = mode === 'rep' ? r.cards : [...(nd.cards || []).map(c => ({...c}))];
+    if (mode === 'add') r.cards.forEach(c => { const ex = nd.cards.find(x => x.p === c.p && x.z === c.z); if (ex) ex.q += c.q; else nd.cards.push(c); });
+    await save(nd); if (r.ko.length) $('#diR').innerHTML = `<p class="L" style="margin-top:10px">Non reconnues :</p><ul>${r.ko.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`; else { App.close(); App.toast('Decklist importée'); } }; };
+App.act.dkExport = () => { const txt = exportList(curDeck());
+  App.modal(`<h2>${t('Exporter')}</h2><textarea id="dxT" rows="14" readonly>${esc(txt)}</textarea><div class="row" style="margin-top:10px"><button class="b p" id="dxC">Copier</button><button class="b" id="dxD">Télécharger .txt</button></div>`);
+  $('#dxC').onclick = async () => { try { await navigator.clipboard.writeText(txt); App.toast('Copié'); } catch { $('#dxT').select(); App.toast('Sélectionné : copie avec Ctrl+C'); } };
+  $('#dxD').onclick = () => App.download(curDeck().name + '.txt', new Blob([txt], {type:'text/plain'})); };
+App.act.dkVersion = () => { const d = curDeck();
+  App.modal(`<h2>Enregistrer une version</h2><form id="dvF" class="form"><label class="full">Note (optionnel)<input name="n" maxlength="80" placeholder="ex. +2 Gordon pour le matchup Enel"></label><button class="b p full">${t('Enregistrer')}</button></form>`);
+  $('#dvF').onsubmit = async e => { e.preventDefault(); const note = String(new FormData(e.target).get('n')).trim();
+    const nd = {...curDeck()}; const vs = [...(nd.versions || [])]; const prev = vs.length ? vs[vs.length - 1].cards : [];
+    const m = l => { const o = {}; l.forEach(c => o[c.p + c.z] = {n:c.n, q:(o[c.p + c.z]?.q || 0) + c.q}); return o; }; const a = m(prev), b = m(nd.cards || []);
+    const df = {add:[], rem:[]}; new Set([...Object.keys(a), ...Object.keys(b)]).forEach(k => { const x = (b[k]?.q || 0) - (a[k]?.q || 0); if (x > 0) df.add.push({n:b[k].n, q:x}); if (x < 0) df.rem.push({n:a[k].n, q:-x}); });
+    vs.push({v:(vs[vs.length - 1]?.v || 0) + 1, date:today(), note, cards:(nd.cards || []).map(c => ({...c})), diff:df}); nd.versions = vs.slice(-30);
+    App.close(); await save(nd); App.toast('Version enregistrée'); }; };
+App.act.dkSaveNotes = async () => { await save({...curDeck(), notes:$('#dkNotes').value}); App.toast('Notes enregistrées'); };
+App.act.dkDel = async () => { if (!await App.confirm('Supprimer ce deck ?', t('Supprimer'))) return; await App.delDeck(S.arg); App.go('decks'); };
+App.act.dkWish = async () => { const d = curDeck(); const nd = App.deckNeeds(d); const it = {...(S.wish[d.g]?.items || {})}; const mb = minByBase(d.g);
+  nd.miss.forEach(m => { const id = mb[norm(m.n)]?.id || m.p; const c = App.card(d.g, id); if (!Object.values(it).some(w => w.p === id)) it[App.rid()] = {p:id, n:c ? c.n : m.n, q:m.miss, d:today()}; });
+  await App.saveWish(d.g, it); App.toast('Ajoutées à la wishlist'); };
+
+App.download = (name, blob) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name.replace(/[^\w\-. ]+/g, '_'); document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); };
+}

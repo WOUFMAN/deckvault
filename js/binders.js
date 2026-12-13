@@ -1,0 +1,170 @@
+/* DeckVault – classeurs et assistant de rangement */
+{
+const {$, $$, esc, t, money, GAMES, sum, today, norm} = App; const S = App.S;
+const FMTS = {4:[2, 2], 9:[3, 3], 12:[4, 3], 16:[4, 4], 18:[3, 3]}; // 18 = 9 cases recto + 9 verso (pages « side-loading » comptées par face)
+const SORTS_G = {onepiece:{crew:'Par équipage (affinités entre personnages)'}, pokemon:{dex:'Par numéro de Pokédex', ptype:'Par type de Pokémon'}};
+const SORTS = {set:'Par extension et numéro', master:'Master set (cases vides pour les manquantes)', value:'Par valeur (les plus chères au centre du classeur)', name:'Par nom / personnage', rarity:'Par rareté puis numéro', date:'Par date d’ajout'};
+const SOURCES = {binder:'Les cartes déjà dans ce classeur', unsorted:'Mes cartes pas encore rangées', game:'Toute ma collection de ce jeu', set:'Une extension précise'};
+const numKey = c => { const s = (c && (c.nr || (c.n.match(/\(([A-Z]{0,5}\d{0,3}[a-z]?-?\d+[a-z]?)\)/) || [])[1])) || ''; const m = s.match(/(\d+)\D*$/); return [s.replace(/\d+\D*$/, ''), m ? +m[1] : 1e6]; };
+const cmpNum = (a, b) => { const x = numKey(a), y = numKey(b); return x[0].localeCompare(y[0]) || x[1] - y[1] || (a.id - b.id); };
+const RAR = ['common','commune','uncommon','peu commune','rare','double rare','super rare','ultra rare','illustration rare','special illustration rare','secret rare','hyper rare','leader','sec','sp','manga'];
+const rarIdx = r => { const i = RAR.indexOf(norm(r)); return i < 0 ? 99 : i; };
+
+/* ---------- liste des classeurs ---------- */
+App.viewBinders = g => {
+  if (S.sub.bid) return planner(g, S.sub.bid);
+  const bs = (S.prof?.binders || []).filter(x => !x.g || x.g === g); const L = App.lines(g).filter(l => !l.s);
+  const un = L.filter(l => !l.bd || !bs.some(b => b.id === l.bd));
+  const row = (id, name, ls, extra='') => `<button class="li" data-act="bOpen" data-id="${esc(id)}"><span class="t"><b>${esc(name)}</b><small>${sum(ls.map(l => l.q || 0))} cartes${extra}</small></span><span class="v">${money(sum(ls.map(App.lineVal)))}</span></button>`;
+  return `<div class="row" style="margin:6px 0 10px"><button class="b p" data-act="bNew">+ Nouveau classeur</button></div>
+  <p class="mute" style="margin:0 0 10px">Valeur totale ${esc(GAMES[g].name)} : <b>${money(App.collValue(g))}</b>. Chaque classeur a son propre total ; ouvre-en un pour l’assistant de rangement.</p>
+  <div class="list">${bs.map(b => { const ls = L.filter(l => l.bd === b.id); const cap = (b.fmt || 9) * (b.sheets || 20) * (b.ds === false ? 1 : 2); return row(b.id, b.name, ls, ` · ${b.fmt || 9} cases/page · ${b.sheets || 20} feuilles · ${App.pct(sum(ls.map(l => l.q || 0)), cap)} % rempli`); }).join('')}
+  ${row('_none', 'Cartes pas encore rangées', un)}</div>`;
+};
+App.act.bOpen = el => { S.sub.bid = el.dataset.id; App.render(); };
+App.act.bBack = () => { S.sub.bid = null; App.render(); };
+App.act.bNew = () => {
+  App.modal(`<h2>Nouveau classeur</h2><form id="bnF" class="form"><label class="full">Nom<input name="n" required maxlength="40" placeholder="ex. Classeur Luffy, Master set 151"></label>
+  <label>Cases par page<select name="fmt">${[4, 9, 12, 16].map(x => `<option value="${x}" ${x === 9 ? 'selected' : ''}>${x} cases</option>`).join('')}</select></label>
+  <label>Nombre de feuilles<input name="sheets" type="number" min="1" max="200" value="20"></label>
+  <label class="row full" style="font-weight:600"><input type="checkbox" name="ds" checked style="width:22px;min-height:22px"> Recto-verso (une carte de chaque côté)</label>
+  <button class="b p full">Créer</button></form>`);
+  $('#bnF').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); const b = {id:App.rid(), g:S.sub.cg, name:String(f.get('n')).trim(), fmt:+f.get('fmt'), sheets:+f.get('sheets') || 20, ds:!!f.get('ds'), sort:'set', src:'unsorted', newPage:true};
+    await App.saveProf({binders:[...(S.prof?.binders || []), b]}); App.close(); S.sub.bid = b.id; App.render(); };
+};
+
+/* ---------- calcul du plan ---------- */
+const planItems = (g, b0, set) => {
+  const b = {...b0}; if (!SORTS[b.sort] && !(SORTS_G[g] || {})[b.sort]) b.sort = 'set';
+  const cat = S.cat[g]; const bs = S.prof?.binders || [];
+  let L = App.lines(g).filter(l => !l.s);
+  if (b.src === 'binder') L = L.filter(l => l.bd === b.id);
+  else if (b.src === 'unsorted') L = L.filter(l => !l.bd || !bs.some(x => x.id === l.bd) || l.bd === b.id);
+  else if (b.src === 'set') L = L.filter(l => String(l.e) === String(set));
+  const units = []; const dups = [];
+  for (const l of L) { const c = App.card(g, l.p) || {id:l.p, n:l.n, e:l.e, nr:''}; const u = App.unit(g, l) || 0;
+    for (let i = 0; i < (l.q || 0); i++) (b.dupApart && i > 0 ? dups : units).push({c, l, u}); }
+  let seq = [];
+  const bySet = arr => { const m = {}; arr.forEach(x => (m[x.c.e] = m[x.c.e] || []).push(x)); return Object.keys(m).sort((a, b2) => a - b2).map(e => ({e, xs:m[e].sort((a, b2) => cmpNum(a.c, b2.c))})); };
+  if (b.sort === 'master') {
+    const exps = b.src === 'set' ? [String(set)] : [...new Set(units.map(x => String(x.c.e)))].sort((a, b2) => a - b2);
+    for (const e of exps) { const own = {}; units.filter(x => String(x.c.e) === e).forEach(x => (own[x.c.id] = own[x.c.id] || []).push(x));
+      const grp = []; (cat.expCards[e] || []).slice().sort(cmpNum).forEach(c => { const o = own[c.id]; if (o && o.length) { grp.push(o.shift()); } else grp.push({c, miss:true, u:App.basePrice(g, c.id) || 0}); });
+      Object.values(own).forEach(rest => rest.forEach(x => dups.push(x)));
+      seq.push({label:App.expName(g, e), xs:grp}); }
+  } else if (b.sort === 'set') seq = bySet(units).map(s => ({label:App.expName(g, s.e), xs:s.xs}));
+  else if (b.sort === 'crew' && g === 'onepiece') { const m = {}; units.forEach(x => { const k = App.opCrew(x.c); (m[k.i] = m[k.i] || {label:k.label, xs:[]}).xs.push(x); });
+    seq = Object.keys(m).sort((a, c) => a - c).map(i => ({label:m[i].label, xs:m[i].xs.sort((a, c) => App.opChar(a.c).localeCompare(App.opChar(c.c)) || cmpNum(a.c, c.c))})); }
+  else if ((b.sort === 'dex' || b.sort === 'ptype') && g === 'pokemon') { App.loadDex(); const info = x => x.dx || (x.dx = App.dex(x.c) || {dex:99999, type:99, label:'…'});
+    if (b.sort === 'dex') { const pk = units.filter(x => info(x).dex < 99999).sort((a, c) => info(a).dex - info(c).dex || cmpNum(a.c, c.c)); const rest = units.filter(x => info(x).dex >= 99999);
+      seq = [{label:'Pokémon (ordre du Pokédex)', xs:pk}]; const m = {}; rest.forEach(x => (m[info(x).label] = m[info(x).label] || []).push(x)); Object.entries(m).forEach(([l, xs]) => seq.push({label:l, xs:xs.sort((a, c) => a.c.n.localeCompare(c.c.n))})); }
+    else { const m = {}; units.forEach(x => { const i = info(x); const k = i.type; (m[k] = m[k] || {label:i.typeName || i.label, xs:[]}).xs.push(x); });
+      seq = Object.keys(m).sort((a, c) => a - c).map(k => ({label:m[k].label, xs:m[k].xs.sort((a, c) => info(a).dex - info(c).dex || cmpNum(a.c, c.c))})); } }
+  else if (b.sort === 'rarity') seq = [{xs:units.sort((a, b2) => rarIdx(b2.c.ra) - rarIdx(a.c.ra) || cmpNum(a.c, b2.c))}];
+  else if (b.sort === 'name') seq = [{xs:units.sort((a, b2) => App.baseName(a.c.n).localeCompare(App.baseName(b2.c.n)) || cmpNum(a.c, b2.c))}];
+  else if (b.sort === 'date') seq = [{xs:units.sort((a, b2) => (a.l.d || '').localeCompare(b2.l.d || ''))}];
+  else seq = [{xs:units.sort((a, b2) => b2.u - a.u), center:true}];
+  if (dups.length) seq.push({label:'Doubles et exemplaires en plus', xs:dups.sort((a, b2) => cmpNum(a.c, b2.c))});
+  return seq;
+};
+const layout = (b, seq) => {
+  const P = b.fmt || 9; const faces = [];
+  const newFace = label => { const f = {slots:[], label}; faces.push(f); return f; };
+  let cur = null;
+  for (const grp of seq) {
+    if (grp.center) { // valeur : on remplit les faces du milieu d'abord
+      const n = Math.max(1, Math.ceil(grp.xs.length / P)); const start = faces.length; for (let i = 0; i < n; i++) newFace(i ? null : grp.label);
+      const order = [...Array(n).keys()].sort((a, c) => Math.abs(a - (n - 1) / 2) - Math.abs(c - (n - 1) / 2));
+      const mid = [4, 1, 3, 5, 7, 0, 2, 6, 8]; // case centrale d'abord sur une page de 9
+      let k = 0; for (const fi of order) { const f = faces[start + fi]; const chunk = grp.xs.slice(k, k + P); k += P;
+        const pos = P === 9 ? mid : [...Array(P).keys()]; f.slots = Array(P).fill(null); chunk.forEach((x, j) => f.slots[pos[j]] = x); }
+      cur = null; continue;
+    }
+    if (!cur || b.newPage !== false || cur.slots.length >= P) cur = newFace(grp.label);
+    else if (grp.label && !cur.label) cur.label = grp.label;
+    for (const x of grp.xs) { if (cur.slots.length >= P) cur = newFace(null); cur.slots.push(x); }
+  }
+  return faces;
+};
+const faceName = (b, i) => { const ds = b.ds !== false; const sheet = ds ? Math.floor(i / 2) + 1 : i + 1; return `Feuille ${sheet}${ds ? (i % 2 ? ' · verso' : ' · recto') : ''}`; };
+
+/* ---------- vue assistant ---------- */
+function planner(g, id){
+  const bs = S.prof?.binders || []; let b = bs.find(x => x.id === id);
+  if (id === '_none') { const un = App.lines(g).filter(l => !l.s && (!l.bd || !bs.some(x => x.id === l.bd)));
+    return `<button class="b s" data-act="bBack">← ${t('Classeurs')}</button><h2 style="margin-top:12px">Cartes pas encore rangées</h2><p class="mute">Crée un classeur puis choisis « Mes cartes pas encore rangées » comme source pour générer un plan.</p><div class="list">${un.slice(0, 300).map(l => App.lineRow(g, l)).join('') || '<div class="empty">Tout est rangé !</div>'}</div>`; }
+  if (!b) { S.sub.bid = null; return App.viewBinders(g); }
+  const cat = S.cat[g]; const set = S.sub.bset || cat.expOrder.find(e => App.lines(g).some(l => String(l.e) === e)) || cat.expOrder[0];
+  const seq = planItems(g, b, set); const faces = layout(b, seq);
+  const [cols] = FMTS[b.fmt || 9] || [3]; const capFaces = (b.sheets || 20) * (b.ds === false ? 1 : 2);
+  const cards = sum(seq.map(s => s.xs.filter(x => !x.miss).length)), miss = sum(seq.map(s => s.xs.filter(x => x.miss).length));
+  const needSheets = Math.ceil(faces.length / (b.ds === false ? 1 : 2));
+  const inBinder = App.lines(g).filter(l => l.bd === b.id);
+  const sel = (k, opts, v) => `<select data-chg="bSet" data-k="${k}">${Object.entries(opts).map(([o, l]) => `<option value="${o}" ${String(v) === String(o) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  const pocket = (x, i) => !x ? `<div class="pk empty-pk" aria-label="case ${i + 1} vide"></div>` : x.miss
+    ? `<div class="pk miss"><small>${i + 1}</small><b>${esc(App.baseName(x.c.n).slice(0, 34))}</b><span>${esc(x.c.nr || numKey(x.c)[0] + (numKey(x.c)[1] < 1e6 ? numKey(x.c)[1] : ''))} · manquante</span></div>`
+    : `<button class="pk" data-act="cardInfo" data-g="${g}" data-p="${x.c.id}"><small>${i + 1}</small><b>${esc(App.baseName(x.c.n).slice(0, 34))}</b><span>${esc(x.c.nr || '')} ${x.l?.l || ''} · ${money(x.u)}</span></button>`;
+  return `<style>.pages{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}.face{background:var(--bg2);border-radius:var(--r);padding:10px}.face h4{margin:0 0 6px;font-size:14px;display:flex;justify-content:space-between;gap:6px}.pkg{display:grid;gap:5px;grid-template-columns:repeat(var(--c),minmax(0,1fr))}.pk{aspect-ratio:63/88;border-radius:7px;background:var(--bg);border:1.5px solid var(--line);padding:5px;display:flex;flex-direction:column;gap:2px;text-align:left;overflow:hidden;font-size:11px;line-height:1.2}.pk b{font-size:11.5px;font-weight:700;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}.pk span{color:var(--mute);margin-top:auto}.pk small{color:var(--mute);font-size:10px}.pk.miss{border-style:dashed;background:transparent;opacity:.75}.empty-pk{border-style:dotted;background:transparent}</style>
+  <button class="b s" data-act="bBack">← ${t('Classeurs')}</button>
+  <div class="sec"><h2>${esc(b.name)}</h2><span class="mute">${sum(inBinder.map(l => l.q || 0))} cartes · ${money(sum(inBinder.map(App.lineVal)))}</span></div>
+  <div class="form card" style="margin-bottom:12px">
+   <label>Cases par page${sel('fmt', {4:'4 cases (2×2)', 9:'9 cases (3×3)', 12:'12 cases (4×3)', 16:'16 cases (4×4)'}, b.fmt || 9)}</label>
+   <label>Feuilles<input type="number" min="1" max="200" value="${b.sheets || 20}" data-chg="bSet" data-k="sheets"></label>
+   <label>Faces${sel('ds', {1:'Recto-verso', 0:'Recto seulement'}, b.ds === false ? 0 : 1)}</label>
+   <label>Cartes à ranger${sel('src', SOURCES, b.src || 'binder')}</label>
+   ${b.src === 'set' || b.sort === 'master' && b.src === 'set' ? `<label>Extension${sel('bset', Object.fromEntries(cat.expOrder.map(e => [e, App.expName(g, e)])), set)}</label>` : ''}
+   <label class="full">Rangement${sel('sort', {...SORTS, ...(SORTS_G[g] || {})}, b.sort || 'set')}</label>
+   <label class="row" style="font-weight:600"><input type="checkbox" data-chg="bSet" data-k="newPage" ${b.newPage !== false ? 'checked' : ''} style="width:22px;min-height:22px"> Nouvelle page à chaque groupe (extension, équipage, type…)</label>
+   <label class="row" style="font-weight:600"><input type="checkbox" data-chg="bSet" data-k="dupApart" ${b.dupApart ? 'checked' : ''} style="width:22px;min-height:22px"> Doublons à la fin</label>
+  </div>
+  <div class="kpis"><div class="kpi"><b>${cards}</b><span>cartes à placer${miss ? ` + ${miss} cases réservées` : ''}</span></div><div class="kpi"><b>${faces.length}</b><span>faces utilisées</span></div><div class="kpi"><b class="${needSheets > (b.sheets || 20) ? 'L' : 'W'}">${needSheets}/${b.sheets || 20}</b><span>feuilles nécessaires</span></div></div>
+  ${needSheets > (b.sheets || 20) ? `<div class="note" style="margin-top:10px;border-color:var(--loss)">Ton classeur est trop petit : il te manque ${needSheets - (b.sheets || 20)} feuille(s). Passe en ${(b.fmt || 9) < 12 ? '12' : '16'} cases par page ou prends un 2e classeur.</div>` : `<div class="note" style="margin-top:10px">${tips(b, faces.length, capFaces)}</div>`}
+  <div class="row" style="margin:12px 0">${b.src !== 'binder' ? `<button class="b p" data-act="bAssign">Ranger ces cartes dans « ${esc(b.name)} »</button>` : ''}<button class="b" data-act="bPdf">Exporter le plan en PDF</button><button class="b" data-act="bEdit">Renommer</button><button class="b d" data-act="bDel">${t('Supprimer')}</button></div>
+  <div class="pages">${faces.map((f, i) => `<section class="face"><h4><span>${faceName(b, i)}</span><span class="mute">${esc(f.label || '')}</span></h4><div class="pkg" style="--c:${cols}">${Array.from({length:b.fmt || 9}, (_, j) => pocket(f.slots[j], j)).join('')}</div></section>`).join('') || '<div class="empty">Aucune carte à ranger avec ces réglages.</div>'}</div>`;
+}
+const tips = (b, used, cap) => {
+  const tp = [];
+  tp.push(`Le plan utilise ${used} face(s) sur ${cap} disponibles${cap > used ? `, il te reste ${cap - used} face(s) pour les prochaines sorties` : ''}.`);
+  if (b.sort === 'value') tp.push('Les cartes les plus chères sont placées au milieu du classeur et au centre des pages, là où elles subissent le moins de frottements et de chocs.');
+  if (b.sort === 'crew') tp.push('Chaque équipage commence sur une nouvelle page, et les équipages alliés se suivent (Chapeau de paille, Supernovas, Roux, Barbe Blanche, Révolutionnaires…), pour feuilleter le classeur comme l’histoire.');
+  if (b.sort === 'dex' || b.sort === 'ptype') tp.push('Les dresseurs, objets et énergies sont regroupés à la fin.');
+  if (b.sort === 'master') tp.push('Les cases en pointillés sont réservées aux cartes qui te manquent : laisse-les vides pour voir ce qu’il te reste à trouver.');
+  if (b.ds !== false) tp.push('En recto-verso, une double page ouverte montre le verso d’une feuille et le recto de la suivante.');
+  if ((b.fmt || 9) >= 12) tp.push('Les pages de 12 ou 16 cases sont pratiques pour les gros sets, mais garde tes cartes de valeur dans un classeur de 9 cases, mieux protégées.');
+  return tp.map(esc).join('<br>');
+};
+App.act.bSet = async el => {
+  const k = el.dataset.k; const bs = (S.prof?.binders || []).map(x => ({...x})); const b = bs.find(x => x.id === S.sub.bid); if (!b && k !== 'bset') return;
+  if (k === 'bset') { S.sub.bset = el.value; return App.render(); }
+  let v = el.type === 'checkbox' ? el.checked : el.value;
+  if (k === 'fmt' || k === 'sheets') v = Math.max(1, +v || 1); if (k === 'ds') v = v === '1';
+  b[k] = v; await App.saveProf({binders:bs}); App.render();
+};
+App.act.bAssign = async () => {
+  const g = S.sub.cg; const bs = S.prof?.binders || []; const b = bs.find(x => x.id === S.sub.bid); const set = S.sub.bset || S.cat[g].expOrder[0];
+  const ids = new Set(); planItems(g, b, set).forEach(s => s.xs.forEach(x => x.l && ids.add(x.l.doc + '|' + x.l.lid)));
+  if (!ids.size || !await App.confirm(`Ranger ${ids.size} ligne(s) de cartes dans « ${b.name} » ?`, 'Ranger')) return;
+  const docs = {}; ids.forEach(k => { const [d, lid] = k.split('|'); (docs[d] = docs[d] || []).push(lid); });
+  for (const d in docs) { const doc = S.coll[d]; const items = {...doc.items}; docs[d].forEach(lid => items[lid] = {...items[lid], bd:b.id}); S.coll[d] = {...doc, items}; await App.Store.set(App.uPath(S.me, 'coll/' + d), S.coll[d]); }
+  const nb = bs.map(x => x.id === b.id ? {...x, src:'binder'} : x); await App.saveProf({binders:nb}); App.toast('Cartes rangées'); App.render();
+};
+App.act.bEdit = () => { const bs = S.prof?.binders || []; const b = bs.find(x => x.id === S.sub.bid);
+  App.modal(`<h2>Renommer</h2><form id="beF" class="form"><label class="full">Nom<input name="n" value="${esc(b.name)}" maxlength="40" required></label><button class="b p full">${t('Enregistrer')}</button></form>`);
+  $('#beF').onsubmit = async e => { e.preventDefault(); const n = String(new FormData(e.target).get('n')).trim(); App.close(); await App.saveProf({binders:bs.map(x => x.id === b.id ? {...x, name:n} : x)}); App.render(); }; };
+App.act.bDel = async () => { if (!await App.confirm('Supprimer ce classeur ? Les cartes restent dans ta collection.', t('Supprimer'))) return;
+  await App.saveProf({binders:(S.prof?.binders || []).filter(x => x.id !== S.sub.bid)}); S.sub.bid = null; App.render(); };
+App.act.bPdf = () => {
+  const g = S.sub.cg; const b = (S.prof?.binders || []).find(x => x.id === S.sub.bid); const set = S.sub.bset || S.cat[g].expOrder[0];
+  const faces = layout(b, planItems(g, b, set)); const [cols, rows] = FMTS[b.fmt || 9];
+  const {jsPDF} = window.jspdf || {}; if (!jsPDF) return App.toast('Export PDF indisponible hors ligne');
+  const doc = new jsPDF({unit:'mm', format:'a4'}); const W = 210, M = 12; const cw = (W - 2 * M) / cols, ch = Math.min(cw * 88 / 63, 120 / rows);
+  faces.forEach((f, i) => { if (i % 2 === 0 && i) doc.addPage(); const y0 = (i % 2) * 140 + 14;
+    doc.setFontSize(12); doc.setFont(undefined, 'bold'); doc.text(`${b.name} – ${faceName(b, i)}${f.label ? ' – ' + f.label : ''}`, M, y0);
+    doc.setFont(undefined, 'normal');
+    for (let j = 0; j < (b.fmt || 9); j++) { const x = f.slots[j]; const cx = M + (j % cols) * cw, cy = y0 + 4 + Math.floor(j / cols) * ch;
+      doc.setLineDashPattern(x && x.miss ? [1.5, 1.5] : [], 0); doc.rect(cx + 1, cy + 1, cw - 2, ch - 2);
+      if (x) { doc.setFontSize(7); doc.text(String(j + 1), cx + 2.5, cy + 4.5); doc.setFontSize(8.5); doc.text(doc.splitTextToSize(App.baseName(x.c.n), cw - 6).slice(0, 4), cx + 3, cy + 9); doc.setFontSize(7); doc.text(`${x.c.nr || ''}${x.miss ? ' (manquante)' : ''}`, cx + 3, cy + ch - 4); } }
+  });
+  App.download(b.name + ' - plan.pdf', doc.output('blob'));
+};
+}
