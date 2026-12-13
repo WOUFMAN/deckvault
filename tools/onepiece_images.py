@@ -27,8 +27,11 @@ def parse(page):
     """-> (dossier image, [[v, slug extension, Vn], ...])"""
     m = re.search(r"one-piece/([A-Za-z0-9]+)/[A-Za-z0-9-]+?(?:_[pr]\d+)?_EN\.webp", page)
     folder = m.group(1) if m else ""
+    am = re.search(r'card-text-artist">\s*Illustrated by\s*(?:<a[^>]*>)?\s*([^<]+?)\s*<', page)
+    artist = H.unescape(am.group(1)).strip() if am else ""
     t = re.search(r'<table class="card-prints-versions">(.*?)</table>', page, re.S)
     out = []
+    parse.artist = artist
     if not t:
         return folder, out
     for row in re.findall(r"<tr[^>]*>(.*?)</tr>", t.group(1), re.S):
@@ -150,7 +153,7 @@ def main():
             break
         try:
             f, v = parse(fetch(code))
-            pages[code] = {"t": now, "f": f, "v": v}
+            pages[code] = {"t": now, "f": f, "v": v, "a": {"0": parse.artist} if parse.artist else {}}
             n += 1
         except urllib.error.HTTPError as e:
             if e.code == 404:
@@ -162,6 +165,29 @@ def main():
             errs += 1
             print("  ! %s : %s" % (code, e))
         time.sleep(DELAY)
+    # illustrateurs des variantes (une page par impression), en priorité pour les cartes des collections
+    art_todo = []
+    for code in sorted(pages, key=lambda c: c not in tr_codes):
+        if code not in codes:
+            continue
+        a = pages[code].setdefault("a", {})
+        for x in pages[code]["v"]:
+            if str(x[0]) not in a:
+                art_todo.append((code, x[0]))
+    an = 0
+    for code, v in art_todo:
+        if time.time() - start > BUDGET + 900 or errs >= 15:
+            break
+        try:
+            pg = fetch(code + ("?v=%d" % v if v else ""))
+            parse(pg)
+            pages[code]["a"][str(v)] = parse.artist
+            an += 1
+        except Exception as e:
+            errs += 1
+            print("  ! %s v%d : %s" % (code, v, e))
+        time.sleep(DELAY)
+    print("Illustrateurs : %d pages lues (%d restantes)" % (an, max(0, len(art_todo) - an)))
     m, exp2slug, labels = match(products, pages)
     # cartes des collections sans image Limitless (promos, coffrets...) : variantes et images PriceCharting
     pc_codes = sorted({products[p][0] for p in tracked if p in products and not m.get(p)})
@@ -200,6 +226,15 @@ def main():
             pre = re.match(r"^([A-Z]{2,4}\d{1,3})(?: · | )", cur)
             suf = re.search(r"\s*\((Non-English|Asia[^)]*|English Version|Japanese|Chinese)\)$", cur)
             exps[str(e)] = (pre.group(0) if pre and pre.group(1) not in top else "") + top + (suf.group(0) if suf else "")
+    art = {}
+    for pid, path in m.items():
+        if not path:
+            continue
+        code = products[pid][0]; vm = re.search(r"_p(\d+)$", path)
+        a = pages.get(code, {}).get("a", {}).get(vm.group(1) if vm else "0")
+        if a:
+            art[pid] = a
+    g["art"] = art
     g["src"] = {pid: lab for pid, lab in labels.items() if lab != re.sub(r"\s*\([^)]*\)$", "", re.sub(r"^[A-Z]{2,4}\d{1,3}(?: · | )", "", exps.get(str(products[pid][1]), "")))}
     json.dump(g, open(gfile, "w"), ensure_ascii=False, separators=(",", ":"))
     print("Noms précis : %d extensions renommées, %d cartes avec leur coffret d'origine" % (

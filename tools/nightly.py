@@ -241,6 +241,7 @@ def main():
     except Exception as e:
         print("! images Pokémon :", e)
         fetch_previous(site, "pk_img.json")
+        fetch_previous(site, "pk_art.json")
     # images One Piece : correspondance exacte fiches Cardmarket -> impressions Limitless TCG
     try:
         fetch_previous(site, "op_pages.json")

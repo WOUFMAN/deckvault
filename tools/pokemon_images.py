@@ -11,6 +11,7 @@ import json, os, re, sys
 
 ID_RE = re.compile(r"""^\s*id:\s*["']([^"']+)["']""", re.M)
 CM_RE = re.compile(r"cardmarket\s*:\s*(\d+)")
+ILL_RE = re.compile(r"""illustrator\s*:\s*["']([^"']+)["']""")
 
 
 def read(p):
@@ -22,7 +23,7 @@ def read(p):
 
 
 def main(root, out):
-    mapping = {}
+    mapping, art = {}, {}
     for serie in sorted(os.listdir(root)):
         sdir = os.path.join(root, serie)
         if not os.path.isdir(sdir):
@@ -45,11 +46,16 @@ def main(root, out):
                 local = fn[:-3]
                 txt = read(os.path.join(tdir, fn))
                 # seuls les numéros de produits Cardmarket présents dans la fiche de la carte
+                il = ILL_RE.search(txt)
                 for cm in CM_RE.findall(txt):
                     mapping.setdefault(cm, "%s/%s/%s" % (serie_id, set_id, local))
+                    if il:
+                        art.setdefault(cm, il.group(1).strip())
     with open(out, "w", encoding="utf-8") as f:
         json.dump(mapping, f, separators=(",", ":"), ensure_ascii=False)
-    print("Images Pokémon : %d produits Cardmarket associés" % len(mapping))
+    with open(os.path.join(os.path.dirname(out), "pk_art.json"), "w", encoding="utf-8") as f:
+        json.dump(art, f, separators=(",", ":"), ensure_ascii=False)
+    print("Images Pokémon : %d produits Cardmarket associés, %d illustrateurs" % (len(mapping), len(art)))
 
 
 if __name__ == "__main__":
