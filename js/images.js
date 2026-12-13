@@ -146,18 +146,24 @@ App.resolveImg = (g, id) => {
     cache[k] = {u, t:Date.now()}; saveCache(); return u; });
 };
 /* vignette : <img> si connue, sinon carte stylisée remplacée dès que l'image est trouvée */
-App.thumb = (g, id, name, cls='') => {
+/* version japonaise de l'image One Piece pour les cartes en japonais (repli sur l'anglaise si absente) */
+const langUrl = (u, lang) => lang === 'JP' && /\/one-piece\/.*_EN\.webp$/.test(u) ? u.replace(/_EN\.webp$/, '_JP.webp') : u;
+App.thumb = (g, id, name, cls='', lang='') => {
   if (S.prof?.noImg) return '';
-  const u = App.imgUrl(g, id);
-  if (u) return `<img class="cimg ${cls}" src="${esc(u)}" alt="${esc(name || '')}" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="--gc:${GAMES[g]?.c || '#888'}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'cimg ph ${cls}',textContent:this.alt,style:this.getAttribute('style')}))">`;
-  return `<span class="cimg ph ${cls}" data-img="${esc(g)}:${esc(id)}" style="--gc:${GAMES[g]?.c || '#888'}">${esc(App.baseName(name || '').slice(0, 40))}</span>`;
+  const u0 = App.imgUrl(g, id);
+  if (u0) { const u = langUrl(u0, lang);
+    const fb = u !== u0 ? `if(!this.dataset.fb){this.dataset.fb=1;this.src='${esc(u0)}';return;}` : '';
+    return `<img class="cimg ${cls}" src="${esc(u)}" alt="${esc(name || '')}" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="--gc:${GAMES[g]?.c || '#888'}" onerror="${fb}this.replaceWith(Object.assign(document.createElement('span'),{className:'cimg ph ${cls}',textContent:this.alt,style:this.getAttribute('style')}))">`; }
+  return `<span class="cimg ph ${cls}" data-img="${esc(g)}:${esc(id)}"${lang ? ` data-lang="${esc(lang)}"` : ''} style="--gc:${GAMES[g]?.c || '#888'}">${esc(App.baseName(name || '').slice(0, 40))}</span>`;
 };
 /* observe les vignettes visibles et charge leur image */
 const io = 'IntersectionObserver' in window ? new IntersectionObserver(ents => ents.forEach(en => { if (!en.isIntersecting) return; io.unobserve(en.target); load(en.target); }), {rootMargin:'300px'}) : null;
 function load(el){
   const [g, id] = el.dataset.img.split(':'); if (!R[g]) return;
   App.resolveImg(g, id).then(u => { if (!u || !el.isConnected) return; const img = new Image(); img.className = el.className.replace(/\bph\b/, '').trim(); img.alt = el.textContent; img.loading = 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
-    img.onload = () => { if (el.isConnected) el.replaceWith(img); }; img.src = u; });
+    img.onload = () => { if (el.isConnected) el.replaceWith(img); };
+    const lu = langUrl(u, el.dataset.lang); if (lu !== u) img.onerror = () => { img.onerror = null; img.src = u; };
+    img.src = lu; });
 }
 App.scanImgs = root => { (root || document).querySelectorAll('span.cimg[data-img]:not([data-seen])').forEach(el => { el.dataset.seen = 1; if (!App.IMG_GAMES.includes(el.dataset.img.split(':')[0])) return; io ? io.observe(el) : load(el); }); };
 let raf = 0; new MutationObserver(() => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; App.scanImgs(); }); }).observe(document.body, {childList:true, subtree:true});

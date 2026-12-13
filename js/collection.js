@@ -48,10 +48,10 @@ function viewCards(g){
   <p class="mute" style="font-size:13px;margin-top:12px">Cote : prix « tendance » Cardmarket, ajusté selon l’état et la langue (coefficients réglables dans ton profil). Les prix d’un produit Cardmarket ne distinguent pas l’état ni la langue.</p>`;
 }
 const lineRow = (g, l) => { const c = App.card(g, l.p); const u = App.unit(g, l);
-  return `<button class="li" data-act="editLine" data-doc="${esc(l.doc)}" data-lid="${esc(l.lid)}">${App.thumb(g, l.p, c ? c.n : l.n, 'sm')}<span class="t"><b>${l.q > 1 ? `<span class="mute">${l.q}×</span> ` : ''}${esc(c ? c.n : l.n)}</b><small>${esc(App.expName(g, l.e))}${c?.nr ? ' · ' + esc(c.nr) : ''} ${chips(l)}</small></span><span class="v">${money(u == null ? null : u * l.q)}${l.q > 1 && u != null ? `<small class="mute" style="display:block">${money(u)} /u</small>` : ''}</span></button>`; };
+  return `<button class="li" data-act="editLine" data-doc="${esc(l.doc)}" data-lid="${esc(l.lid)}">${App.thumb(g, l.p, c ? c.n : l.n, 'sm', l.l)}<span class="t"><b>${l.q > 1 ? `<span class="mute">${l.q}×</span> ` : ''}${esc(c ? c.n : l.n)}</b><small>${esc(App.setOf(g, l.p, l.e))}${c?.nr ? ' · ' + esc(c.nr) : ''} ${chips(l)}</small></span><span class="v">${money(u == null ? null : u * l.q)}${l.q > 1 && u != null ? `<small class="mute" style="display:block">${money(u)} /u</small>` : ''}</span></button>`; };
 App.lineRow = lineRow;
 const gridItem = (g, l) => { const c = App.card(g, l.p); const u = App.unit(g, l); const nm = c ? c.n : l.n;
-  return `<button class="ccard" data-act="editLine" data-doc="${esc(l.doc)}" data-lid="${esc(l.lid)}">${App.thumb(g, l.p, nm)}${l.q > 1 ? `<span class="qty">×${l.q}</span>` : ''}<b>${esc(App.baseName(nm))}</b><small class="mute">${esc(App.expName(g, l.e))}${l.l && l.l !== 'FR' ? ' · ' + esc(l.l) : ''}${l.c && l.c !== 'NM' ? ' · ' + esc(l.c) : ''}${l.gr ? ' · ' + esc(l.gr.co + ' ' + l.gr.no) : ''}</small><span class="val">${money(u == null ? null : u * l.q)}</span></button>`; };
+  return `<button class="ccard" data-act="editLine" data-doc="${esc(l.doc)}" data-lid="${esc(l.lid)}">${App.thumb(g, l.p, nm, '', l.l)}${l.q > 1 ? `<span class="qty">×${l.q}</span>` : ''}<b>${esc(App.baseName(nm))}</b><small class="mute">${esc(App.setOf(g, l.p, l.e))}${l.l && l.l !== 'FR' ? ' · ' + esc(l.l) : ''}${l.c && l.c !== 'NM' ? ' · ' + esc(l.c) : ''}${l.gr ? ' · ' + esc(l.gr.co + ' ' + l.gr.no) : ''}</small><span class="val">${money(u == null ? null : u * l.q)}</span></button>`; };
 App.gridItem = gridItem;
 App.act.cView = el => { S.sub.cv = el.dataset.v; App.LS.set('dv_cview', S.sub.cv); App.render(); };
 App.act.cFilter = App.debounce(el => { S.sub.cq = el.value; S.sub.cn = 200; const l = $('#cList'); if (!l) return; const tmp = document.createElement('div'); tmp.innerHTML = viewCards(curGame()); l.replaceWith(tmp.querySelector('#cList')); $('[data-act=cMore]')?.remove(); const more = tmp.querySelector('[data-act=cMore]'); if (more) $('#cList').after(more); }, 200);
@@ -70,7 +70,7 @@ App.pickCard = (g, opt={}) => new Promise(resolve => {
     if (!S.cat[cg]) { R.innerHTML = '<div class="empty">Chargement du catalogue…</div>'; App.loadCat(cg).then(run); return; }
     if (q.trim().length < 2) { R.innerHTML = '<div class="empty">Tape au moins 2 lettres.</div>'; return; }
     const res = App.search(cg, q, {sealed:opt.sealed, limit:60});
-    R.innerHTML = res.map(c => { const pr = App.basePrice(cg, c.id); return `<button class="li" data-pid="${c.id}"><span class="t"><b>${esc(c.n)}</b><small>${esc(App.expName(cg, c.e))}${c.nr ? ' · ' + esc(c.nr) : ''}${c.cat ? ' · ' + esc(c.cat) : ''}</small></span><span class="v">${money(pr)}</span></button>`; }).join('') || '<div class="empty">Aucune carte trouvée.</div>';
+    R.innerHTML = res.map(c => { const pr = App.basePrice(cg, c.id); return `<button class="li" data-pid="${c.id}"><span class="t"><b>${esc(c.n)}</b><small>${esc(App.setOf(cg, c.id, c.e))}${c.nr ? ' · ' + esc(c.nr) : ''}${c.cat ? ' · ' + esc(c.cat) : ''}</small></span><span class="v">${money(pr)}</span></button>`; }).join('') || '<div class="empty">Aucune carte trouvée.</div>';
     $$('[data-pid]', R).forEach(b => b.onclick = () => { alive = false; resolve({g:cg, c:App.card(cg, b.dataset.pid)}); });
   };
   $('#pkQ').addEventListener('input', App.debounce(run, 180));
@@ -89,7 +89,7 @@ function lineForm(g, c, l, doc, lid){
   const isNew = !l; l = l || {p:c.id, n:c.n, q:1, l:S.prof?.deflang || 'FR', c:'NM', f:'Normale', d:today(), s:c.s ? 1 : 0};
   const binders = S.prof?.binders || [];
   const pr = App.priceArr(g, c.id);
-  App.modal(`<div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:12px"><div style="width:86px;flex:none">${App.thumb(g, c.id, c.n)}</div><div><h2>${esc(c.n)}</h2><p class="mute">${esc(GAMES[g].name)} · ${esc(App.expName(g, c.e))}${c.nr ? ' · ' + esc(c.nr) : ''}</p>${App.expHint(g, c.e) ? `<p class="mute" style="font-size:13px">${esc(App.expHint(g, c.e))}</p>` : ''}</div></div>
+  App.modal(`<div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:12px"><div style="width:86px;flex:none">${App.thumb(g, c.id, c.n, '', l.l)}</div><div><h2>${esc(c.n)}</h2><p class="mute">${esc(GAMES[g].name)} · ${esc(App.setOf(g, c.id, c.e))}${c.nr ? ' · ' + esc(c.nr) : ''}</p>${App.expHint(g, c.e, c.id) ? `<p class="mute" style="font-size:13px">${esc(App.expHint(g, c.e, c.id))}</p>` : ''}</div></div>
   <div class="cm" style="margin-bottom:12px"><div><b>${money(pr?.trend)}</b><span>tendance</span></div><div><b>${money(pr?.low)}</b><span>prix bas</span></div><div><b>${money(pr?.avg30)}</b><span>moy. 30 j</span></div>${pr?.trendf ? `<div><b>${money(pr.trendf)}</b><span>foil / reverse</span></div>` : ''}</div>
   <form id="lnF" class="form">
    <label>Quantité<input name="q" type="number" min="1" step="1" value="${l.q}" required></label>
@@ -137,7 +137,7 @@ App.act.cardInfo = async el => {
   const pr = App.priceArr(g, id) || {}; const h = App.hist(g, id);
   const owned = sum(App.lines(g).filter(l => l.p === id).map(l => l.q || 0));
   const pts = h && h.length > 1 ? h : [['−30 j', pr.avg30], ['−7 j', pr.avg7], ['−1 j', pr.avg1], ['tendance', pr.trend]].filter(x => x[1] != null);
-  App.modal(`<h2>${esc(c.n)}</h2><p class="mute">${esc(GAMES[g].name)} · ${esc(App.expName(g, c.e))}${c.nr ? ' · ' + esc(c.nr) : ''}${owned ? ` · <b>${owned} en collection</b>` : ''}</p>${App.expHint(g, c.e) ? `<p class="mute" style="font-size:13px;margin-top:-6px">${esc(App.expHint(g, c.e))}</p>` : ''}
+  App.modal(`<h2>${esc(c.n)}</h2><p class="mute">${esc(GAMES[g].name)} · ${esc(App.setOf(g, c.id, c.e))}${c.nr ? ' · ' + esc(c.nr) : ''}${owned ? ` · <b>${owned} en collection</b>` : ''}</p>${App.expHint(g, c.e, c.id) ? `<p class="mute" style="font-size:13px;margin-top:-6px">${esc(App.expHint(g, c.e, c.id))}</p>` : ''}
   <div class="cinfo">${S.prof?.noImg ? '' : `<div>${App.thumb(g, id, c.n)}</div>`}<div>
   <div class="cm">${[['trend','Tendance'],['low','Prix bas'],['avg1','Moy. 1 j'],['avg7','Moy. 7 j'],['avg30','Moy. 30 j'],['trendf','Foil / reverse']].filter(([k]) => pr[k] != null).map(([k, n]) => `<div><b>${money(pr[k])}</b><span>${n}</span></div>`).join('') || '<div>Pas de prix publié</div>'}</div>
   <h3 style="margin-top:14px">${h && h.length > 1 ? 'Historique de la tendance' : 'Moyennes récentes'}</h3><svg id="ciC" class="chart" style="height:150px"></svg>
@@ -250,7 +250,7 @@ App.act.setDetail = el => {
 /* ---------- wishlist ---------- */
 function wishForm(g, c, wid){
   const it = S.wish[g]?.items || {}; const w = wid ? it[wid] : {p:c.id, n:c.n, q:1};
-  App.modal(`<h2>${wid ? 'Modifier' : 'Ajouter'} à la wishlist</h2><p><b>${esc(c.n)}</b><br><span class="mute">${esc(App.expName(g, c.e))} · cote ${money(App.basePrice(g, c.id))}</span></p>
+  App.modal(`<h2>${wid ? 'Modifier' : 'Ajouter'} à la wishlist</h2><p><b>${esc(c.n)}</b><br><span class="mute">${esc(App.setOf(g, c.id, c.e))} · cote ${money(App.basePrice(g, c.id))}</span></p>
   <form id="wF" class="form"><label>Quantité voulue<input name="q" type="number" min="1" value="${w.q || 1}"></label><label>Prix max visé (€)<input name="mx" type="number" min="0" step="0.01" value="${w.mx ?? ''}"></label>
   <label>Langue souhaitée<select name="l"><option value="">Peu importe</option>${App.LANGS.map(x => `<option ${w.l === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
   <div class="row full"><button class="b p">${t('Enregistrer')}</button>${wid ? `<button type="button" class="b d" id="wDel">${t('Supprimer')}</button>` : ''}</div></form>`);
@@ -272,7 +272,7 @@ App.act.editWish = el => { const g = curGame(); const w = S.wish[g]?.items?.[el.
 function viewTrade(g){
   const L = App.lines(g).filter(l => l.t > 0).sort((a, b) => App.lineVal(b) - App.lineVal(a));
   return `<p class="mute" style="margin:6px 0 10px">Cartes que tu acceptes de céder (réglable dans chaque carte, champ « À l’échange »). Tes amis les voient et l’appli les croise avec leur wishlist.</p>
-  <div class="list">${L.map(l => { const c = App.card(g, l.p); return `<button class="li" data-act="editLine" data-doc="${esc(l.doc)}" data-lid="${esc(l.lid)}">${App.thumb(g, l.p, c?.n || l.n, 'sm')}<span class="t"><b>${l.t}× ${esc(c?.n || l.n)}</b><small>${esc(App.expName(g, l.e))} · ${l.l} · ${l.c}</small></span><span class="v">${money(App.unit(g, l))}</span></button>`; }).join('') || '<div class="empty">Aucune carte à l’échange.</div>'}</div>`;
+  <div class="list">${L.map(l => { const c = App.card(g, l.p); return `<button class="li" data-act="editLine" data-doc="${esc(l.doc)}" data-lid="${esc(l.lid)}">${App.thumb(g, l.p, c?.n || l.n, 'sm', l.l)}<span class="t"><b>${l.t}× ${esc(c?.n || l.n)}</b><small>${esc(App.expName(g, l.e))} · ${l.l} · ${l.c}</small></span><span class="v">${money(App.unit(g, l))}</span></button>`; }).join('') || '<div class="empty">Aucune carte à l’échange.</div>'}</div>`;
 }
 
 /* ---------- alertes de prix ---------- */
