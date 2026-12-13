@@ -120,41 +120,64 @@ checklane theme english japanese french german chinese korean italian spanish"""
 SKIP_CAT = ("lot", "ticket", "accessor", "sleeve", "binder", "playmat", "deck box", "dice", "coin", "token")
 
 
+def _strip_name(nm):
+    nm = re.sub(r"\s+", " ", nm).strip()
+    tag = ""
+    mt = re.search(r"\s*(\([^)]*\))$", nm)
+    if mt:
+        tag, nm = " " + mt.group(1), nm[:mt.start()]
+    words = nm.split(" ")
+    while words and (words[-1].lower().strip("():-–") in GENERIC or re.fullmatch(r"[\d()x\-–:]+", words[-1].lower())):
+        words.pop()
+    return " ".join(words).strip(" -–:"), tag
+
+
 def exp_names(cards, sealed):
-    """Nom d'extension déduit des produits scellés (ex. 'Phantom Forces Booster' -> 'Phantom Forces')."""
+    """Nom d'extension déduit des produits scellés (ex. 'Phantom Forces Booster' -> 'Phantom Forces').
+    Les extensions « fourre-tout » de Cardmarket (coffrets premium, promos diverses) reçoivent un nom générique
+    plutôt que le nom d'un seul de leurs produits."""
     by = {}
     for r in sealed:
         if any(k in r[3].lower() for k in SKIP_CAT):
             continue
         by.setdefault(r[2], []).append(r)
-    codes = {}
+    codes, coded = {}, {}
     for r in cards:
         m = re.search(r"\(([A-Z]{1,5}\d{0,3}[a-z]?)-\d+[a-z]?\)", r[1])
         if m:
             codes.setdefault(r[2], {}).setdefault(m.group(1), 0)
             codes[r[2]][m.group(1)] += 1
+            coded[r[2]] = coded.get(r[2], 0) + 1
     out = {}
     for e in set(list(by) + list(codes)):
         rs = by.get(e, [])
-        pref = [x for x in rs if "booster" in x[3].lower()] or rs
-        name = ""
-        if pref:
-            shortest = min(pref, key=lambda x: len(x[1]))
-            nm = re.sub(r"\s+", " ", shortest[1]).strip()
-            tag = ""
-            mt = re.search(r"\s*(\([^)]*\))$", nm)
-            if mt:
-                tag, nm = " " + mt.group(1), nm[:mt.start()]
-            common = nm.split(" ")
-            while common and (common[-1].lower().strip("():-–") in GENERIC or re.fullmatch(r"[\d()x\-–:]+", common[-1].lower())):
-                common.pop()
-            name = " ".join(common).strip(" -–:")
-            if name and tag:
-                name += tag
+        boosters = [x for x in rs if "booster" in x[3].lower()]
+        name, tag = "", ""
+        bname, btag = _strip_name(min(boosters, key=lambda x: len(x[1]))[1]) if boosters else ("", "")
+        share = sum(1 for x in rs if bname and x[1].lower().startswith(bname.lower())) if bname else 0
+        catch_all = len(rs) >= 3 and share * 2 < len(rs)
+        if boosters and not catch_all:
+            name, tag = bname, btag
+        elif len(rs) == 1:
+            name, tag = _strip_name(rs[0][1])
+        elif rs:
+            stems = [_strip_name(x[1]) for x in rs]
+            words = [s[0].split(" ") for s in stems]
+            common = []
+            for col in zip(*words):
+                if all(w == col[0] for w in col):
+                    common.append(col[0])
+                else:
+                    break
+            tags = {s[1] for s in stems}
+            tag = tags.pop() if len(tags) == 1 else ""
+            name = " ".join(common).strip(" -–:") if len(common) >= 2 else "Coffrets et produits spéciaux"
+        if name and tag:
+            name += tag
         code = ""
         if e in codes:
             code, n = max(codes[e].items(), key=lambda kv: kv[1])
-            if n < 3:
+            if n < 3 or n < 0.5 * coded.get(e, 0) or catch_all or name.startswith("Coffrets"):
                 code = ""
         if name and code and code.lower() not in name.lower():
             out[str(e)] = "%s · %s" % (code, name)
