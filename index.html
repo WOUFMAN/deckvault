@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#d4213d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>DeckVault</title>
+<meta name="claude:search" content="DeckVault est une appli web de suivi pour joueurs et collectionneurs de jeux de cartes à collectionner : Pokémon, One Piece, Magic, Yu-Gi-Oh et Star Wars Unlimited. On y range sa collection carte par carte avec la cote Cardmarket, on construit ses decks, on note ses tournois ronde par ronde avec stats de matchups, et on suit ses amis. Proche d'un tracker de collection type Collectr couplé à un journal de tournois type BountyLog.">
+<link rel="preload" href="fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/app.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+</head>
+<body>
+<header id="top">
+  <button id="homeBtn" class="logo" aria-label="Accueil"><span class="mark"></span><b>DeckVault</b></button>
+  <div class="topr">
+    <button id="bellBtn" class="ib" aria-label="Notifications"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20h4"/></svg><i id="bellDot" hidden></i></button>
+    <button id="meBtn" class="ib av" aria-label="Profil et réglages">?</button>
+  </div>
+</header>
+<div id="banner" hidden></div>
+<main id="view"><section class="boot"><p>Chargement de ton classeur…</p></section></main>
+<nav id="nav">
+  <a href="#accueil" data-v="accueil"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span>Accueil</span></a>
+  <a href="#collection" data-v="collection"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="11" height="15" rx="2"/><path d="M18 6v14H8"/></svg><span>Collection</span></a>
+  <a href="#decks" data-v="decks"><svg viewBox="0 0 24 24"><path d="M5 5h10v14H5zM9 3h10v14"/></svg><span>Decks</span></a>
+  <a href="#tournois" data-v="tournois"><svg viewBox="0 0 24 24"><path d="M7 4h10v4a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8"/></svg><span>Tournois</span></a>
+  <a href="#social" data-v="social"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20a6 6 0 0 1 12 0M15 20a4.5 4.5 0 0 1 6-4"/></svg><span>Social</span></a>
+</nav>
+<div id="modal" hidden><div class="mbox" role="dialog" aria-modal="true"><button class="mx ib" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div id="mbody"></div></div></div>
+<div id="toast" role="status"></div>
+<script src="config.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="vendor/jspdf.umd.min.js" defer></script>
+<script src="js/core.js"></script>
+<script src="js/home.js"></script>
+<script src="js/collection.js"></script>
+<script src="js/affinity.js"></script>
+<script src="js/binders.js"></script>
+<script src="js/decks.js"></script>
+<script src="js/tournaments.js"></script>
+<script src="js/social.js"></script>
+<script src="js/settings.js"></script>
+<script>App.boot()</script>
+</body>
+</html>
