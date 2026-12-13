@@ -47,7 +47,9 @@ def parse(page):
         lm = re.search(r"<td[^>]*>\s*<a[^>]*>(.*?)</a>", row, re.S)
         label = re.sub(r"<span[^>]*>.*?</span>", "", lm.group(1), flags=re.S) if lm else ""
         label = re.sub(r"\s+", " ", H.unescape(re.sub(r"<[^>]+>", "", label))).strip()
-        out.append([v, cm.group(1), int(vv.group(1)) if vv else 0, label])
+        pm = re.search(r'class="card-price eur"[^>]*>\s*([\d.,]+)\s*€', row)
+        price = float(pm.group(1).replace(",", "")) if pm else None
+        out.append([v, cm.group(1), int(vv.group(1)) if vv else 0, label, price])
     return folder, out
 
 
@@ -84,8 +86,8 @@ def parse_pc(page, code):
     return out
 
 
-def match(products, pages):
-    """products: {pid: (code, exp, V)} ; pages: {code: {"f":..., "v":[[v, slug, V]]}} -> {pid: path}"""
+def match(products, pages, prices=None):
+    """products: {pid: (code, exp, V)} ; prices: {pid: tendance} ; pages: {code: {"f":..., "v":[[v, slug, V]]}} -> {pid: path}"""
     by_code = defaultdict(list)
     for pid, (code, exp, V) in products.items():
         by_code[code].append((pid, exp, V))
@@ -101,13 +103,47 @@ def match(products, pages):
                 for x in b:
                     votes[o[1]][x[1]] += 1.0 / (len(a) * len(b))
     exp2slug = {e: c.most_common(1)[0][0] for e, c in votes.items()}
-    out, labels = {}, {}
+    out, labels, realv = {}, {}, {}
+    prices = prices or {}
     for code, ours in by_code.items():
         pg = pages.get(code)
         if not pg:
             continue
         folder = pg.get("f") or code.split("-")[0]
+        # Les numéros (V.1, V.2...) des fichiers Cardmarket ne suivent pas toujours ceux du site :
+        # dans une même extension, on associe les versions par leur prix (Limitless affiche le prix Cardmarket de chacune).
+        done = set()
+        for exp in {o[1] for o in ours}:
+            slug = exp2slug.get(exp)
+            a = [o for o in ours if o[1] == exp]
+            b = [x for x in pg["v"] if x[1] == slug] if slug else []
+            if len(a) < 2 or not b or any(len(x) < 5 or x[4] is None for x in b) or any(prices.get(o[0]) is None for o in a):
+                continue
+            pairs = []
+            if len(a) == len(b):
+                pairs = list(zip(sorted(a, key=lambda o: prices[o[0]]), sorted(b, key=lambda x: x[4])))
+            else:
+                import math
+                free = list(b)
+                for o in sorted(a, key=lambda o: -prices[o[0]]):
+                    if not free:
+                        break
+                    x = min(free, key=lambda x: abs(math.log((prices[o[0]] + .05) / (x[4] + .05))))
+                    if abs(math.log((prices[o[0]] + .05) / (x[4] + .05))) < 0.9:
+                        pairs.append((o, x)); free.remove(x)
+            for o, x in pairs:
+                out[o[0]] = "%s/%s%s" % (folder, code, "_p%d" % x[0] if x[0] else "")
+                if x[3]:
+                    labels[o[0]] = x[3]
+                if x[2]:
+                    realv[o[0]] = x[2]
+                done.add(o[0])
+            for o in a:
+                if o[0] not in done:
+                    out[o[0]] = ""; done.add(o[0])
         for pid, exp, V in ours:
+            if pid in done:
+                continue
             cand = [x for x in pg["v"] if x[2] == V]
             if exp in exp2slug:
                 cand = [x for x in cand if x[1] == exp2slug[exp]]  # sinon impression inconnue de Limitless : pas d'image plutôt qu'une fausse
@@ -118,7 +154,7 @@ def match(products, pages):
                     labels[pid] = cand[0][3]
             else:
                 out[pid] = ""
-    return out, exp2slug, labels
+    return out, exp2slug, labels, realv
 
 
 def main():
@@ -131,6 +167,14 @@ def main():
         if m:
             v = V_NAME.search(r[1])
             products[str(r[0])] = (m.group(1), r[2], int(v.group(1)) if v else 0)
+    ti = (g.get("priceKeys") or ["trend"]).index("trend") if "trend" in (g.get("priceKeys") or ["trend"]) else 0
+    prices = {}
+    for k, arr in (g.get("prices") or {}).items():
+        try:
+            if arr and arr[ti] is not None:
+                prices[str(k)] = float(arr[ti])
+        except Exception:
+            pass
     pages, pc = {}, {}
     if os.path.exists(pfile):
         try:
@@ -138,12 +182,12 @@ def main():
             pages, pc = old.get("pages", {}), old.get("pc", {})
         except Exception:
             pages, pc = {}, {}
-    prev, _, _ = match(products, pages)
+    prev, _, _, _ = match(products, pages, prices)
     now = int(time.time())
     codes = {c for c, _, _ in products.values()}
     tr_codes = {products[p][0] for p in tracked if p in products}
     unmatched = {products[p][0] for p, u in prev.items() if not u}
-    old_fmt = {c for c in codes if c in pages and any(len(x) < 4 for x in pages[c]["v"])}
+    old_fmt = {c for c in codes if c in pages and any(len(x) < 5 for x in pages[c]["v"])}
     todo = sorted(c for c in codes if c not in pages or c in old_fmt)
     todo.sort(key=lambda c: c not in tr_codes)
     todo += sorted((c for c in unmatched if c in pages and now - pages[c].get("t", 0) > REFRESH),
@@ -189,7 +233,7 @@ def main():
             print("  ! %s v%d : %s" % (code, v, e))
         time.sleep(DELAY)
     print("Illustrateurs : %d pages lues (%d restantes)" % (an, max(0, len(art_todo) - an)))
-    m, exp2slug, labels = match(products, pages)
+    m, exp2slug, labels, realv = match(products, pages, prices)
     # cartes des collections sans image Limitless (promos, coffrets...) : variantes et images PriceCharting
     pc_codes = sorted({products[p][0] for p in tracked if p in products and not m.get(p)})
     pc_ok = pc_err = 0
@@ -236,6 +280,13 @@ def main():
         if a:
             art[pid] = a
     g["art"] = art
+    # vrais numéros de version Cardmarket dans les noms
+    nfix = 0
+    for r in g["cards"]:
+        rv = realv.get(str(r[0]))
+        if rv and V_NAME.search(r[1]) and not r[1].endswith("(V.%d)" % rv):
+            r[1] = V_NAME.sub("(V.%d)" % rv, r[1]); nfix += 1
+    print("Numéros de version corrigés : %d" % nfix)
     g["src"] = {pid: lab for pid, lab in labels.items() if lab != re.sub(r"\s*\([^)]*\)$", "", re.sub(r"^[A-Z]{2,4}\d{1,3}(?: · | )", "", exps.get(str(products[pid][1]), "")))}
     json.dump(g, open(gfile, "w"), ensure_ascii=False, separators=(",", ":"))
     print("Noms précis : %d extensions renommées, %d cartes avec leur coffret d'origine" % (
