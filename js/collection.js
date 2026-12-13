@@ -89,7 +89,7 @@ function lineForm(g, c, l, doc, lid){
   const isNew = !l; l = l || {p:c.id, n:c.n, q:1, l:S.prof?.deflang || 'FR', c:'NM', f:'Normale', d:today(), s:c.s ? 1 : 0};
   const binders = S.prof?.binders || [];
   const pr = App.priceArr(g, c.id);
-  App.modal(`<div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:12px"><div style="width:86px;flex:none">${App.thumb(g, c.id, c.n)}</div><div><h2>${esc(c.n)}</h2><p class="mute">${esc(GAMES[g].name)} · ${esc(App.expName(g, c.e))}${c.nr ? ' · ' + esc(c.nr) : ''}</p></div></div>
+  App.modal(`<div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:12px"><div style="width:86px;flex:none">${App.thumb(g, c.id, c.n)}</div><div><h2>${esc(c.n)}</h2><p class="mute">${esc(GAMES[g].name)} · ${esc(App.expName(g, c.e))}${c.nr ? ' · ' + esc(c.nr) : ''}</p>${App.expHint(g, c.e) ? `<p class="mute" style="font-size:13px">${esc(App.expHint(g, c.e))}</p>` : ''}</div></div>
   <div class="cm" style="margin-bottom:12px"><div><b>${money(pr?.trend)}</b><span>tendance</span></div><div><b>${money(pr?.low)}</b><span>prix bas</span></div><div><b>${money(pr?.avg30)}</b><span>moy. 30 j</span></div>${pr?.trendf ? `<div><b>${money(pr.trendf)}</b><span>foil / reverse</span></div>` : ''}</div>
   <form id="lnF" class="form">
    <label>Quantité<input name="q" type="number" min="1" step="1" value="${l.q}" required></label>
@@ -136,7 +136,7 @@ App.act.cardInfo = async el => {
   const pr = App.priceArr(g, id) || {}; const h = App.hist(g, id);
   const owned = sum(App.lines(g).filter(l => l.p === id).map(l => l.q || 0));
   const pts = h && h.length > 1 ? h : [['−30 j', pr.avg30], ['−7 j', pr.avg7], ['−1 j', pr.avg1], ['tendance', pr.trend]].filter(x => x[1] != null);
-  App.modal(`<h2>${esc(c.n)}</h2><p class="mute">${esc(GAMES[g].name)} · ${esc(App.expName(g, c.e))}${c.nr ? ' · ' + esc(c.nr) : ''}${owned ? ` · <b>${owned} en collection</b>` : ''}</p>
+  App.modal(`<h2>${esc(c.n)}</h2><p class="mute">${esc(GAMES[g].name)} · ${esc(App.expName(g, c.e))}${c.nr ? ' · ' + esc(c.nr) : ''}${owned ? ` · <b>${owned} en collection</b>` : ''}</p>${App.expHint(g, c.e) ? `<p class="mute" style="font-size:13px;margin-top:-6px">${esc(App.expHint(g, c.e))}</p>` : ''}
   <div class="cinfo">${S.prof?.noImg ? '' : `<div>${App.thumb(g, id, c.n)}</div>`}<div>
   <div class="cm">${[['trend','Tendance'],['low','Prix bas'],['avg1','Moy. 1 j'],['avg7','Moy. 7 j'],['avg30','Moy. 30 j'],['trendf','Foil / reverse']].filter(([k]) => pr[k] != null).map(([k, n]) => `<div><b>${money(pr[k])}</b><span>${n}</span></div>`).join('') || '<div>Pas de prix publié</div>'}</div>
   <h3 style="margin-top:14px">${h && h.length > 1 ? 'Historique de la tendance' : 'Moyennes récentes'}</h3><svg id="ciC" class="chart" style="height:150px"></svg>

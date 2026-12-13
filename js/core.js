@@ -252,6 +252,11 @@ App.search = (g, q, opt={}) => {
 };
 App.cardOrder = (a, b) => { const ca = (a.n.match(/\(([A-Z]{1,5}\d{0,3}[a-z]?-\d+[a-z]?)\)/) || [])[1] || a.nr, cb = (b.n.match(/\(([A-Z]{1,5}\d{0,3}[a-z]?-\d+[a-z]?)\)/) || [])[1] || b.nr;
   return (ca && cb) ? ca.localeCompare(cb, undefined, {numeric:true}) || a.id - b.id : a.id - b.id; };
+App.expHint = (g, e) => { // pour les extensions « fourre-tout » : quelques produits qu'elles regroupent
+  const cat = S.cat[g]; if (!cat || !/^Coffrets/.test(App.expName(g, e))) return '';
+  const ps = cat.sealed.filter(s => s.e == e).map(s => s.n.replace(/\s*\((Non-English|Asia Region Legal|English Version)\)/g, '')); const u = [...new Set(ps)].slice(0, 5);
+  return u.length ? 'Comprend : ' + u.join(' · ') + (ps.length > 5 ? '…' : '') : '';
+};
 App.cmUrl = (g, id) => 'https://www.cardmarket.com/' + (S.prof?.lang === 'en' ? 'en' : 'fr') + '/' + GAMES[g].cm + '/Products?idProduct=' + id;
 
 /* ---------- prix ---------- */
