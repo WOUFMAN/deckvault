@@ -229,6 +229,18 @@ def main():
         else:  # tout premier déploiement sans accès Cardmarket : données de démonstration
             for f in os.listdir(os.path.join(ROOT, "data")):
                 shutil.copy2(os.path.join(ROOT, "data", f), os.path.join(site, "data", f))
+    # images Pokémon : correspondance produits Cardmarket -> images TCGdex
+    try:
+        tmp = "tcgdex"
+        if not os.path.exists(tmp):
+            subprocess.run(["git", "clone", "--depth", "1", "--filter=blob:none", "--sparse", "-q",
+                            "https://github.com/tcgdex/cards-database.git", tmp], check=True, timeout=600)
+            subprocess.run(["git", "-C", tmp, "sparse-checkout", "set", "data"], check=True, timeout=600)
+        subprocess.run([sys.executable, os.path.join(ROOT, "tools", "pokemon_images.py"), os.path.join(tmp, "data"),
+                        os.path.join(site, "data", "pk_img.json")], check=True, timeout=600)
+    except Exception as e:
+        print("! images Pokémon :", e)
+        fetch_previous(site, "pk_img.json")
     try:
         push_alerts(site)
     except Exception as e:
