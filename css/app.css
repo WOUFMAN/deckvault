@@ -99,3 +99,4 @@ td{padding:8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:right;fo
 .filters{display:grid;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:10px}.filters .search{grid-column:1/-1}
 .filters label{font-size:12px;gap:2px}.filters select{min-height:40px;padding:6px 8px;font-size:14px}
 .feed .li .t b{display:inline;white-space:normal}.feed .li .t>span{line-height:1.4}
+#nav[hidden]{display:none}
