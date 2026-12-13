@@ -305,10 +305,15 @@ def op_traits(src):
                     KINDS[str(code).upper()] = kind
                 if kind == "L" and d.get("cardcolor"):
                     LCOL[str(code).upper()] = str(d.get("cardcolor"))
+                if d.get("cardcolor"):  # couleur et type de toutes les cartes (rangement par couleur / par leader)
+                    OCOL[str(code).upper()] = str(d.get("cardcolor"))
+                ct = norm(str(d.get("cardtype") or ""))
+                if ct:
+                    OTYPE[str(code).upper()] = {"leader": "L", "character": "C", "event": "E", "stage": "S"}.get(ct, ct[:1].upper())
     return out
 
 
-KINDS, LCOL = {}, {}
+KINDS, LCOL, OCOL, OTYPE = {}, {}, {}, {}
 
 
 def main():
@@ -331,7 +336,7 @@ def main():
         g = build_game(key, gid, cache[gid], a.src)
         if key == "onepiece":
             g["traits"] = op_traits(a.src)
-            g["kinds"], g["lcol"] = KINDS, LCOL
+            g["kinds"], g["lcol"], g["ocol"], g["otype"] = KINDS, LCOL, OCOL, OTYPE
             print("  onepiece: %d types d'equipage" % len(g["traits"]))
         allprices[key] = g["prices"]
         path = os.path.join(a.out, "data", "g_%s.json" % key)

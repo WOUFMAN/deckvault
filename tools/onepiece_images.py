@@ -198,7 +198,10 @@ def main():
             break
         try:
             f, v = parse(fetch(code))
-            pages[code] = {"t": now, "f": f, "v": v, "a": {"0": parse.artist} if parse.artist else {}}
+            oa = dict((pages.get(code) or {}).get("a") or {})  # garde les illustrateurs déjà lus
+            if parse.artist:
+                oa["0"] = parse.artist
+            pages[code] = {"t": now, "f": f, "v": v, "a": oa}
             n += 1
         except urllib.error.HTTPError as e:
             if e.code == 404:
