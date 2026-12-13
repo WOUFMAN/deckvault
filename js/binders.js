@@ -3,7 +3,7 @@
 const {$, $$, esc, t, money, GAMES, sum, today, norm} = App; const S = App.S;
 const FMTS = {4:[2, 2], 9:[3, 3], 12:[4, 3], 16:[4, 4], 18:[3, 3]}; // 18 = 9 cases recto + 9 verso (pages « side-loading » comptées par face)
 const SORTS_G = {onepiece:{crew:'Par équipage (affinités entre personnages)', artist:'Par illustrateur'}, pokemon:{dex:'Par numéro de Pokédex', ptype:'Par type de Pokémon', artist:'Par illustrateur'}};
-const SORTS = {set:'Par extension et numéro', master:'Master set (cases vides pour les manquantes)', value:'Par valeur (les plus chères au centre du classeur)', name:'Par nom / personnage', rarity:'Par rareté puis numéro', date:'Par date d’ajout'};
+const SORTS = {set:'Par extension et numéro', master:'Master set (cases vides pour les manquantes)', value:'Par valeur (les plus chères au centre du classeur)', name:'Par nom / personnage', rarity:'Par rareté puis numéro', date:'Par date d’ajout', color:'Par couleur dominante (dégradé arc-en-ciel)'};
 const SOURCES = {binder:'Les cartes déjà dans ce classeur', unsorted:'Mes cartes pas encore rangées', game:'Toute ma collection de ce jeu', set:'Une extension précise'};
 const numKey = c => { const s = (c && (c.nr || (c.n.match(/\(([A-Z]{0,5}\d{0,3}[a-z]?-?\d+[a-z]?)\)/) || [])[1])) || ''; const m = s.match(/(\d+)\D*$/); return [s.replace(/\d+\D*$/, ''), m ? +m[1] : 1e6]; };
 const cmpNum = (a, b) => { const x = numKey(a), y = numKey(b); return x[0].localeCompare(y[0]) || x[1] - y[1] || (a.id - b.id); };
@@ -61,6 +61,13 @@ const planItems = (g, b0, set) => {
       seq = [{label:'Pokémon (ordre du Pokédex)', xs:pk}]; const m = {}; rest.forEach(x => (m[info(x).label] = m[info(x).label] || []).push(x)); Object.entries(m).forEach(([l, xs]) => seq.push({label:l, xs:xs.sort((a, c) => a.c.n.localeCompare(c.c.n))})); }
     else { const m = {}; units.forEach(x => { const i = info(x); const k = i.type; (m[k] = m[k] || {label:i.typeName || i.label, xs:[]}).xs.push(x); });
       seq = Object.keys(m).sort((a, c) => a - c).map(k => ({label:m[k].label, xs:m[k].xs.sort((a, c) => info(a).dex - info(c).dex || cmpNum(a.c, c.c))})); } }
+  else if (b.sort === 'color') { App.loadHue();
+    const H = S.hue?.[g] || {}; const grpOf = h => { if (!h) return [99, 'Couleur pas encore analysée']; if (h[0] < 0) return h[2] < 30 ? [10, 'Noir'] : h[2] > 72 ? [12, 'Blanc'] : [11, 'Gris'];
+      const x = h[0]; const T = [[15, 0, 'Rouge'], [45, 1, 'Orange'], [70, 2, 'Jaune'], [165, 3, 'Vert'], [200, 4, 'Cyan'], [255, 5, 'Bleu'], [290, 6, 'Violet'], [345, 7, 'Rose'], [361, 0, 'Rouge']];
+      const t = T.find(r => x < r[0]); return [t[1], t[2]]; };
+    const m = {}; units.forEach(x => { const h = H[x.c.id]; const [i, lab] = grpOf(h); (m[i] = m[i] || {label:lab, xs:[]}).xs.push(x); });
+    const hv = x => { const h = H[x.c.id]; return h ? ((h[0] + 345) % 360) * 1000 + (100 - h[2]) : 1e9; };
+    seq = Object.keys(m).sort((a, c) => a - c).map(i => ({label:m[i].label, xs:m[i].xs.sort((a, c) => hv(a) - hv(c) || cmpNum(a.c, c.c))})); }
   else if (b.sort === 'artist') { App.loadArt(g); const m = {};
     units.forEach(x => { const a = App.artistOf(g, x.c.id) || ''; (m[a] = m[a] || []).push(x); });
     seq = Object.keys(m).sort((a, c) => (!a) - (!c) || a.localeCompare(c)).map(a => ({label:a || 'Illustrateur inconnu', xs:m[a].sort((x, y) => cmpNum(x.c, y.c))})); }
@@ -163,12 +170,12 @@ function planner(g, id){
   ${man ? editHead(g, b, edit) : ''}${edit ? '' : `<div class="kpis"><div class="kpi"><b>${cards}</b><span>cartes à placer${miss ? ` + ${miss} cases réservées` : ''}</span></div><div class="kpi"><b>${faces.length}</b><span>faces utilisées</span></div><div class="kpi"><b class="${needSheets > (b.sheets || 20) ? 'L' : 'W'}">${needSheets}/${b.sheets || 20}</b><span>feuilles nécessaires</span></div></div>
   ${needSheets > (b.sheets || 20) ? `<div class="note" style="margin-top:10px;border-color:var(--loss)">Ton classeur est trop petit : il te manque ${needSheets - (b.sheets || 20)} feuille(s). Passe en ${(b.fmt || 9) < 12 ? '12' : '16'} cases par page ou prends un 2e classeur.</div>` : `<div class="note" style="margin-top:10px">${tips(b, faces.length, capFaces)}</div>`}`}
   <div class="row" style="margin:12px 0">${edit ? '' : `<button class="b ${custom ? '' : 'p'}" data-act="bCustom">${custom ? 'Modifier ma disposition' : 'Déplacer des cartes à la main'}</button>`}${custom && !edit ? '<button class="b" data-act="bAuto">Revenir au rangement automatique</button>' : ''}${b.src !== 'binder' && !man ? `<button class="b p" data-act="bAssign">Ranger ces cartes dans « ${esc(b.name)} »</button>` : ''}<button class="b" data-act="bPdf">Exporter le plan en PDF</button>${App.IMG_GAMES.includes(g) && !S.prof?.noImg ? `<button class="b" data-act="bImg">${S.sub.bimg === false ? 'Afficher les images' : 'Afficher les noms'}</button>` : ''}<button class="b" data-act="bEdit">Renommer</button><button class="b d" data-act="bDel">${t('Supprimer')}</button></div>
-  <div class="pages">${faces.map((f, i) => `<section class="face"><h4><span>${faceName(b, i)}</span><span class="mute">${esc(f.label || '')}</span></h4><div class="pkg" style="--c:${cols}">${Array.from({length:b.fmt || 9}, (_, j) => edit ? mpk(f.slots[j], j, i) : man && f.slots[j] && f.slots[j].q > 1 ? pocket(f.slots[j], j).replace('</small>', `</small><em class="pkq">×${f.slots[j].q}</em>`) : pocket(f.slots[j], j)).join('')}</div></section>`).join('') || '<div class="empty">Aucune carte à ranger avec ces réglages.</div>'}</div>`;
+  <div class="pages">${faces.map((f, i) => `<section class="face"><h4><span>${faceName(b, i)}</span>${edit ? `<span class="pgmv"><button class="lnk" data-act="bPgMv" data-f="${i}" data-d="-1" ${i ? '' : 'disabled'} title="Reculer la page">◀</button><select data-chg="bPgTo" data-f="${i}" title="Déplacer la page">${faces.map((_, k) => `<option value="${k}" ${k === i ? 'selected' : ''}>${k === i ? 'Déplacer…' : '→ ' + faceName(b, k)}</option>`).join('')}</select><button class="lnk" data-act="bPgMv" data-f="${i}" data-d="1" ${i < faces.length - 1 ? '' : 'disabled'} title="Avancer la page">▶</button></span>` : `<span class="mute">${esc(f.label || '')}</span>`}</h4><div class="pkg" style="--c:${cols}">${Array.from({length:b.fmt || 9}, (_, j) => edit ? mpk(f.slots[j], j, i) : man && f.slots[j] && f.slots[j].q > 1 ? pocket(f.slots[j], j).replace('</small>', `</small><em class="pkq">×${f.slots[j].q}</em>`) : pocket(f.slots[j], j)).join('')}</div></section>`).join('') || '<div class="empty">Aucune carte à ranger avec ces réglages.</div>'}</div>`;
 }
 const editHead = (g, b, edit) => {
   if (!edit) return `<div class="note" style="margin-top:10px">Disposition personnalisée enregistrée. Les nouvelles cartes de ce classeur se placent à la suite. ${S.sub.ball ? '' : 'Pages vides masquées.'} <button class="lnk" data-act="bAll">${S.sub.ball ? 'Masquer les pages vides' : 'Afficher toutes les pages'}</button></div>`;
   const m = S.sub.bmode || 'swap';
-  return `<div class="note bedit" style="margin-top:10px"><b>Mode déplacement.</b> Fais glisser une carte sur une autre case avec la souris, ou touche une carte puis la case où la mettre.
+  return `<div class="note bedit" style="margin-top:10px"><b>Mode déplacement.</b> Fais glisser une carte sur une autre case avec la souris, ou touche une carte puis la case où la mettre. Les flèches ◀ ▶ et le menu en haut de chaque page déplacent la page entière.
   <div class="seg" style="margin:8px 0">${[['swap','Échanger / déplacer'],['stack','Empiler dans la case'],['detail','Détail d’une case']].map(([k, l]) => `<button class="${m === k ? 'on' : ''}" data-act="bMode" data-m="${k}">${l}</button>`).join('')}</div>
   <div class="row"><button class="b p" data-act="bSave">Enregistrer la disposition</button><button class="b" data-act="bCancel">Annuler</button><button class="lnk" data-act="bAll">${S.sub.ball ? 'Masquer les pages vides' : 'Afficher toutes les pages'}</button></div></div>`;
 };
@@ -186,6 +193,12 @@ App.act.bSave = async () => { const g = S.sub.cg; const pk = {}; Object.entries(
   const docs = {}; Object.values(pk).forEach(es => es.forEach(([d, lid]) => { const it = S.coll[d]?.items?.[lid]; if (it && it.bd !== S.sub.bid) (docs[d] = docs[d] || []).push(lid); }));
   for (const d in docs) { const doc = S.coll[d]; const items = {...doc.items}; docs[d].forEach(lid => items[lid] = {...items[lid], bd:S.sub.bid}); S.coll[d] = {...doc, items}; await App.Store.set(App.uPath(S.me, 'coll/' + d), S.coll[d]); }
   S.sub.bedit = null; S.sub.bdraft = null; S.sub.bsel = null; App.toast('Disposition enregistrée'); App.render(); };
+/* déplacer une page entière (les autres se décalent) */
+const movePage = (from, to) => { const D = S.sub.bdraft; if (!D || from === to) return; const nd = {};
+  const map = f => { if (f === from) return to; if (from < to && f > from && f <= to) return f - 1; if (from > to && f >= to && f < from) return f + 1; return f; };
+  Object.entries(D).forEach(([k, es]) => { const [f, j] = k.split('.').map(Number); nd[map(f) + '.' + j] = es; }); S.sub.bdraft = nd; S.sub.bsel = null; };
+App.act.bPgMv = el => { const f = +el.dataset.f; movePage(f, Math.max(0, f + +el.dataset.d)); App.render(); };
+App.act.bPgTo = el => { movePage(+el.dataset.f, +el.value); App.render(); };
 const movePk = (from, to, mode) => { const D = S.sub.bdraft; if (!D || from === to) return; const A = D[from] || [], B = D[to] || [];
   if (mode === 'stack' && B.length) { const m = B.map(e => [...e]); A.forEach(e => { const x = m.find(y => y[0] === e[0] && y[1] === e[1]); if (x) x[2] += e[2]; else m.push([...e]); }); D[to] = m; delete D[from]; }
   else { if (B.length) D[from] = B; else delete D[from]; if (A.length) D[to] = A; else delete D[to]; } };
@@ -228,6 +241,7 @@ const tips = (b, used, cap) => {
   const tp = [];
   tp.push(`Le plan utilise ${used} face(s) sur ${cap} disponibles${cap > used ? `, il te reste ${cap - used} face(s) pour les prochaines sorties` : ''}.`);
   if (b.sort === 'value') tp.push('Les cartes les plus chères sont placées au milieu du classeur et au centre des pages, là où elles subissent le moins de frottements et de chocs.');
+  if (b.sort === 'color') tp.push('Les couleurs sont calculées chaque nuit à partir de l’illustration des cartes de ta collection : une carte ajoutée aujourd’hui sera classée demain.');
   if (b.sort === 'artist') tp.push('Chaque illustrateur commence sur une nouvelle page (si l’option est cochée). Les cartes dont l’illustrateur n’est pas encore connu sont regroupées à la fin.');
   if (b.sort === 'crew') tp.push('Chaque équipage commence sur une nouvelle page, et les équipages alliés se suivent (Chapeau de paille, Supernovas, Roux, Barbe Blanche, Révolutionnaires…), pour feuilleter le classeur comme l’histoire.');
   if (b.sort === 'dex' || b.sort === 'ptype') tp.push('Les dresseurs, objets et énergies sont regroupés à la fin.');

@@ -252,6 +252,7 @@ App.leaders = () => { const cat = S.cat.onepiece; if (!cat) return []; if (cat._
 App.ownedMark = (g, c) => S.prof?.own?.[g]?.[norm(App.baseName(c.n || c))] || 0;
 /* illustrateur d'une carte (One Piece : Limitless TCG, Pokémon : TCGdex) */
 App.artistOf = (g, id) => S.cat[g]?.art?.[id] || (g === 'pokemon' ? S.pkArt?.[id] : '') || '';
+App.loadHue = () => { if (S.hue || App._hueP) return; App._hueP = fetch('data/hue.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => { S.hue = j; App.render(); }); };
 App.loadArt = g => { if (g !== 'pokemon' || S.pkArt || App._pkArtP) return; App._pkArtP = fetch('data/pk_art.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => { S.pkArt = j; App.render(); }); };
 /* provenance précise d'une carte (coffret, starter, lot promo…) si connue, sinon son extension */
 App.setOf = (g, id, e) => (g === 'onepiece' && App.opPick?.(id)?.label) || S.cat[g]?.src?.[id] || App.expName(g, e ?? App.card(g, id)?.e);
