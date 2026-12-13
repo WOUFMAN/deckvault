@@ -147,7 +147,7 @@ def push_alerts(site):
         print("pywebpush absent, étape ignorée.")
         return
     games = {}
-    for g in ("pokemon", "onepiece", "magic", "yugioh", "swu"):
+    for g in ("pokemon", "onepiece", "magic", "yugioh", "swu", "riftbound"):
         p = os.path.join(site, "data", "g_%s.json" % g)
         if os.path.exists(p):
             d = json.load(open(p))

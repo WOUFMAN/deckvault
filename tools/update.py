@@ -20,6 +20,7 @@ GAMES = {
     "magic": {"hint": 1, "kw": ["magic"]},
     "yugioh": {"hint": 3, "kw": ["yugioh", "yu-gi-oh", "yu gi oh"]},
     "swu": {"hint": 21, "kw": ["star wars unlimited"]},
+    "riftbound": {"hint": 22, "kw": ["riftbound"]},
 }
 MAX_HIST = 120  # jours gardes par carte suivie
 
