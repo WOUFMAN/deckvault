@@ -41,8 +41,11 @@ const GAMES = App.GAMES = {
   yugioh: {name:'Yu-Gi-Oh!', short:'YGO', c:'#6b3fa0', cm:'YuGiOh', zones:['main','extra','side'], fmts:['Avancé','TCG','OCG','Libre'], max:3, size:[40,60], extra:15, side:15},
   swu: {name:'Star Wars Unlimited', short:'SWU', c:'#2a6fd6', cm:'StarWarsUnlimited', zones:['leader','base','main','side'], fmts:['Premier','Twin Suns','Libre'], max:3, size:[50,null], side:10, need:{leader:1, base:1}},
   riftbound: {name:'Riftbound', short:'RB', c:'#0f9a8e', cm:'Riftbound', zones:['legend','champion','main','runes','battlefields','side'], fmts:['Constructed','Libre'], max:3, size:[40,null], side:8, need:{legend:1, champion:1, runes:12, battlefields:3}},
+  lorcana: {name:'Lorcana', short:'LOR', c:'#7a4fc9', cm:'Lorcana', zones:['main'], fmts:['Core','Infinity','Libre'], max:4, size:[60,null]},
+  cyberpunk: {name:'Cyberpunk', short:'CP', c:'#00a9bd', cm:'Cyberpunk', zones:['legends','main','side'], fmts:['Constructed','Libre'], max:3, size:[40,50], side:7, need:{legends:3}},
+  gundam: {name:'Gundam', short:'GCG', c:'#5d6d7e', cm:'Gundam', zones:['main','resources','side'], fmts:['Standard','Libre'], max:4, size:[50,50], side:10, need:{resources:10}},
 };
-App.ZONES = {main:'Deck principal', leader:'Leader', base:'Base', side:'Side deck', extra:'Extra deck', commander:'Commandant', legend:'Légende', champion:'Champion choisi', runes:'Deck de runes', battlefields:'Champs de bataille'};
+App.ZONES = {main:'Deck principal', leader:'Leader', base:'Base', side:'Side deck', extra:'Extra deck', commander:'Commandant', legend:'Légende', champion:'Champion choisi', runes:'Deck de runes', battlefields:'Champs de bataille', legends:'Légendes', resources:'Deck de ressources'};
 App.CONDS = [['MT','Mint'],['NM','Near Mint'],['EX','Excellent'],['GD','Good'],['LP','Light Played'],['PL','Played'],['PO','Poor']];
 App.CCOEF = {MT:1, NM:1, EX:.85, GD:.7, LP:.6, PL:.45, PO:.3};
 App.LANGS = ['FR','EN','JP','DE','IT','ES','PT','KO','ZH'];
