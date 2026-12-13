@@ -1,0 +1,133 @@
+/* DeckVault – images des cartes.
+   Sources libres d'usage pour ce type d'appli : Scryfall (Magic), pokemontcg.io (Pokémon),
+   optcgapi.com (One Piece), Lorcast (Lorcana). Les autres jeux affichent une carte stylisée.
+   Les images ne sont cherchées que pour les cartes affichées à l'écran, puis gardées en cache. */
+{
+const {esc, norm, GAMES} = App; const S = App.S; const LS = App.LS;
+const CACHE_KEY = 'dv_img2'; const RETRY = 7 * 864e5;
+let cache = LS.get(CACHE_KEY, {});
+const saveCache = App.debounce(() => { try { LS.set(CACHE_KEY, cache); } catch { cache = {}; } }, 1500);
+const key = (g, id) => g + ':' + id;
+App.IMG_GAMES = ['magic', 'pokemon', 'onepiece', 'lorcana'];
+
+/* file d'attente polie (une requête à la fois par source) */
+const queues = {};
+const enqueue = (src, fn, gap) => { const q = queues[src] = queues[src] || {p:Promise.resolve()}; const r = q.p.then(fn); q.p = r.catch(() => {}).then(() => new Promise(ok => setTimeout(ok, gap))); return r; };
+const getJson = async url => { const r = await fetch(url); if (r.status === 404) return null; if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+const vIndex = n => { const m = String(n).match(/\(V\.\s*(\d+)\)/); return m ? +m[1] : 1; };
+const opCode = n => (String(n).match(/\(([A-Z]{1,4}\d{0,3}-\d{2,4})\)/) || [])[1];
+
+/* rang d'une version parmi les cartes du même nom dans l'extension (du moins cher au plus cher).
+   Les autres sources classent aussi leurs versions par prix : on associe les versions rang par rang. */
+const rankOf = (g, c) => {
+  const cat = S.cat[g]; const b = norm(App.baseName(c.n));
+  const sib = (cat.expCards[c.e] || []).filter(x => norm(App.baseName(x.n)) === b);
+  if (sib.length < 2) return {i:0, n:1};
+  sib.sort((x, y) => (App.basePrice(g, x.id) ?? 0) - (App.basePrice(g, y.id) ?? 0) || x.id - y.id);
+  return {i:sib.findIndex(x => x.id === c.id), n:sib.length};
+};
+const pickByRank = (list, rk, priceOf) => { // list = versions de l'autre source
+  if (!list.length) return null;
+  const s = list.slice().sort((a, b) => (priceOf(a) ?? 0) - (priceOf(b) ?? 0));
+  const i = rk.n > 1 ? Math.round(rk.i * (s.length - 1) / (rk.n - 1)) : 0;
+  return s[Math.max(0, Math.min(s.length - 1, i))];
+};
+const R = {
+  magic: c => enqueue('scryfall', async () => {
+    const d = await getJson('https://api.scryfall.com/cards/cardmarket/' + c.id);
+    if (!d) return '';
+    const iu = d.image_uris || (d.card_faces && d.card_faces[0] && d.card_faces[0].image_uris);
+    return iu ? (iu.normal || iu.small || '') : '';
+  }, 120),
+  onepiece: async c => {
+    const code = opCode(c.n); if (!code) return '';
+    const vs = await opCard(code);
+    if (!vs || !vs.length) return 'https://optcgapi.com/media/static/Card_Images/' + code + '.jpg';
+    const p = pickByRank(vs, rankOf('onepiece', c), v => v.market_price);
+    return p ? p.card_image : '';
+  },
+  pokemon: async c => {
+    const setName = App.expName('pokemon', c.e).replace(/\s*\(.*\)$/, '').replace(/^[A-Z0-9]{2,6} · /, '');
+    const set = await pkSet(setName);
+    const base = norm(App.baseName(c.n));
+    let list = set ? set[base] : null;
+    if (!list) list = await pkByName(App.baseName(c.n));
+    if (!list || !list.length) return '';
+    const p = pickByRank(list, rankOf('pokemon', c), v => v.p);
+    return p ? p.u : '';
+  },
+  lorcana: async c => {
+    const nm = App.baseName(c.n); const [name, version] = nm.split(' - ');
+    const res = await enqueue('lorcast', () => getJson('https://api.lorcast.com/v0/cards/search?q=' + encodeURIComponent('"' + name + '"')), 120);
+    const cards = (res && res.results) || [];
+    const setName = norm(App.expName('lorcana', c.e));
+    let same = cards.filter(x => norm(x.name) === norm(name) && (!version || norm(x.version || '') === norm(version)));
+    const inSet = same.filter(x => x.set && x.set.name && setName.includes(norm(x.set.name)));
+    if (inSet.length) same = inSet;
+    const pick = pickByRank(same, rankOf('lorcana', c), x => parseFloat(x.prices?.usd || x.prices?.usd_foil || 0));
+    const iu = pick && pick.image_uris && (pick.image_uris.digital || pick.image_uris);
+    return iu ? (iu.normal || iu.small || '') : '';
+  },
+};
+const opCards = {};
+const opCard = code => opCards[code] || (opCards[code] = enqueue('optcg', () => getJson('https://optcgapi.com/api/sets/card/' + code + '/').catch(() => null), 150)
+  .then(d => Array.isArray(d) ? d.filter(x => x.card_image) : null));
+/* Pokémon : une requête par extension, mise en cache */
+const pkSets = {}; const PK_KEY = 'dv_pkset2';
+const pkStore = LS.get(PK_KEY, {});
+function pkSet(name){
+  if (!name) return Promise.resolve(null);
+  if (pkStore[name] && Date.now() - pkStore[name].t < 30 * 864e5) return Promise.resolve(pkStore[name].m);
+  if (pkSets[name]) return pkSets[name];
+  pkSets[name] = enqueue('ptcg', async () => {
+    const out = {}; let page = 1, total = 1;
+    while ((page - 1) * 250 < total && page < 5) {
+      const d = await getJson('https://api.pokemontcg.io/v2/cards?q=' + encodeURIComponent('set.name:"' + name + '"') + '&select=name,number,images,cardmarket&pageSize=250&page=' + page);
+      if (!d || !d.data) break; total = d.totalCount || 0;
+      d.data.forEach(x => { const k = norm(x.name); (out[k] = out[k] || []).push({u:x.images.large || x.images.small, p:x.cardmarket?.prices?.trendPrice ?? x.cardmarket?.prices?.averageSellPrice ?? null}); });
+      page++;
+    }
+    const m = out;
+    if (Object.keys(m).length) { pkStore[name] = {t:Date.now(), m}; try { LS.set(PK_KEY, pkStore); } catch {} }
+    return Object.keys(m).length ? m : null;
+  }, 400);
+  return pkSets[name];
+}
+const pkNames = {};
+function pkByName(name){
+  if (pkNames[name]) return pkNames[name];
+  return pkNames[name] = enqueue('ptcg', async () => {
+    const d = await getJson('https://api.pokemontcg.io/v2/cards?q=' + encodeURIComponent('name:"' + name + '"') + '&select=name,images&orderBy=-set.releaseDate&pageSize=1');
+    return d && d.data ? d.data.map(x => ({u:x.images.large || x.images.small, p:null})) : [];
+  }, 400);
+}
+
+/* ---------- API pour l'interface ---------- */
+const pending = {};
+App.imgUrl = (g, id) => { const e = cache[key(g, id)]; return e && e.u ? e.u : null; };
+App.resolveImg = (g, id) => {
+  const k = key(g, id); const e = cache[k];
+  if (e && (e.u || Date.now() - e.t < RETRY)) return Promise.resolve(e.u || '');
+  if (!R[g]) return Promise.resolve('');
+  if (pending[k]) return pending[k];
+  const c = App.card(g, id); if (!c) return Promise.resolve('');
+  return pending[k] = R[g](c).catch(() => null).then(u => { delete pending[k]; if (u === null) return ''; cache[k] = {u, t:Date.now()}; saveCache(); return u; });
+};
+/* vignette : <img> si connue, sinon carte stylisée remplacée dès que l'image est trouvée */
+App.thumb = (g, id, name, cls='') => {
+  if (S.prof?.noImg) return '';
+  const u = App.imgUrl(g, id);
+  if (u) return `<img class="cimg ${cls}" src="${esc(u)}" alt="${esc(name || '')}" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="--gc:${GAMES[g]?.c || '#888'}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'cimg ph ${cls}',textContent:this.alt,style:this.getAttribute('style')}))">`;
+  return `<span class="cimg ph ${cls}" data-img="${esc(g)}:${esc(id)}" style="--gc:${GAMES[g]?.c || '#888'}">${esc(App.baseName(name || '').slice(0, 40))}</span>`;
+};
+/* observe les vignettes visibles et charge leur image */
+const io = 'IntersectionObserver' in window ? new IntersectionObserver(ents => ents.forEach(en => { if (!en.isIntersecting) return; io.unobserve(en.target); load(en.target); }), {rootMargin:'300px'}) : null;
+function load(el){
+  const [g, id] = el.dataset.img.split(':'); if (!R[g]) return;
+  App.resolveImg(g, id).then(u => { if (!u || !el.isConnected) return; const img = new Image(); img.className = el.className.replace(/\bph\b/, '').trim(); img.alt = el.textContent; img.loading = 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
+    img.onload = () => { if (el.isConnected) el.replaceWith(img); }; img.src = u; });
+}
+App.scanImgs = root => { (root || document).querySelectorAll('span.cimg[data-img]:not([data-seen])').forEach(el => { el.dataset.seen = 1; if (!App.IMG_GAMES.includes(el.dataset.img.split(':')[0])) return; io ? io.observe(el) : load(el); }); };
+let raf = 0; new MutationObserver(() => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; App.scanImgs(); }); }).observe(document.body, {childList:true, subtree:true});
+App.clearImgCache = () => { cache = {}; LS.set(CACHE_KEY, {}); LS.set(PK_KEY, {}); };
+}

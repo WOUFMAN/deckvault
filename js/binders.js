@@ -22,6 +22,7 @@ App.viewBinders = g => {
   ${row('_none', 'Cartes pas encore rangées', un)}</div>`;
 };
 App.act.bOpen = el => { S.sub.bid = el.dataset.id; App.render(); };
+App.act.bImg = () => { S.sub.bimg = S.sub.bimg === false; App.render(); };
 App.act.bBack = () => { S.sub.bid = null; App.render(); };
 App.act.bNew = () => {
   App.modal(`<h2>Nouveau classeur</h2><form id="bnF" class="form"><label class="full">Nom<input name="n" required maxlength="40" placeholder="ex. Classeur Luffy, Master set 151"></label>
@@ -101,7 +102,10 @@ function planner(g, id){
   const needSheets = Math.ceil(faces.length / (b.ds === false ? 1 : 2));
   const inBinder = App.lines(g).filter(l => l.bd === b.id);
   const sel = (k, opts, v) => `<select data-chg="bSet" data-k="${k}">${Object.entries(opts).map(([o, l]) => `<option value="${o}" ${String(v) === String(o) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
-  const pocket = (x, i) => !x ? `<div class="pk empty-pk" aria-label="case ${i + 1} vide"></div>` : x.miss
+  const imgOn = !S.prof?.noImg && App.IMG_GAMES.includes(g) && S.sub.bimg !== false;
+  const pocket = (x, i) => !x ? `<div class="pk empty-pk" aria-label="case ${i + 1} vide"></div>` : imgOn
+    ? `<button class="pk wimg ${x.miss ? 'miss' : ''}" data-act="cardInfo" data-g="${g}" data-p="${x.c.id}" title="${esc(x.c.n)}${x.miss ? ' (manquante)' : ''}"><small>${i + 1}</small>${App.thumb(g, x.c.id, x.c.n)}</button>`
+    : x.miss
     ? `<div class="pk miss"><small>${i + 1}</small><b>${esc(App.baseName(x.c.n).slice(0, 34))}</b><span>${esc(x.c.nr || numKey(x.c)[0] + (numKey(x.c)[1] < 1e6 ? numKey(x.c)[1] : ''))} · manquante</span></div>`
     : `<button class="pk" data-act="cardInfo" data-g="${g}" data-p="${x.c.id}"><small>${i + 1}</small><b>${esc(App.baseName(x.c.n).slice(0, 34))}</b><span>${esc(x.c.nr || '')} ${x.l?.l || ''} · ${money(x.u)}</span></button>`;
   return `<style>.pages{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}.face{background:var(--bg2);border-radius:var(--r);padding:10px}.face h4{margin:0 0 6px;font-size:14px;display:flex;justify-content:space-between;gap:6px}.pkg{display:grid;gap:5px;grid-template-columns:repeat(var(--c),minmax(0,1fr))}.pk{aspect-ratio:63/88;border-radius:7px;background:var(--bg);border:1.5px solid var(--line);padding:5px;display:flex;flex-direction:column;gap:2px;text-align:left;overflow:hidden;font-size:11px;line-height:1.2}.pk b{font-size:11.5px;font-weight:700;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}.pk span{color:var(--mute);margin-top:auto}.pk small{color:var(--mute);font-size:10px}.pk.miss{border-style:dashed;background:transparent;opacity:.75}.empty-pk{border-style:dotted;background:transparent}</style>
@@ -119,7 +123,7 @@ function planner(g, id){
   </div>
   <div class="kpis"><div class="kpi"><b>${cards}</b><span>cartes à placer${miss ? ` + ${miss} cases réservées` : ''}</span></div><div class="kpi"><b>${faces.length}</b><span>faces utilisées</span></div><div class="kpi"><b class="${needSheets > (b.sheets || 20) ? 'L' : 'W'}">${needSheets}/${b.sheets || 20}</b><span>feuilles nécessaires</span></div></div>
   ${needSheets > (b.sheets || 20) ? `<div class="note" style="margin-top:10px;border-color:var(--loss)">Ton classeur est trop petit : il te manque ${needSheets - (b.sheets || 20)} feuille(s). Passe en ${(b.fmt || 9) < 12 ? '12' : '16'} cases par page ou prends un 2e classeur.</div>` : `<div class="note" style="margin-top:10px">${tips(b, faces.length, capFaces)}</div>`}
-  <div class="row" style="margin:12px 0">${b.src !== 'binder' ? `<button class="b p" data-act="bAssign">Ranger ces cartes dans « ${esc(b.name)} »</button>` : ''}<button class="b" data-act="bPdf">Exporter le plan en PDF</button><button class="b" data-act="bEdit">Renommer</button><button class="b d" data-act="bDel">${t('Supprimer')}</button></div>
+  <div class="row" style="margin:12px 0">${b.src !== 'binder' ? `<button class="b p" data-act="bAssign">Ranger ces cartes dans « ${esc(b.name)} »</button>` : ''}<button class="b" data-act="bPdf">Exporter le plan en PDF</button>${App.IMG_GAMES.includes(g) && !S.prof?.noImg ? `<button class="b" data-act="bImg">${S.sub.bimg === false ? 'Afficher les images' : 'Afficher les noms'}</button>` : ''}<button class="b" data-act="bEdit">Renommer</button><button class="b d" data-act="bDel">${t('Supprimer')}</button></div>
   <div class="pages">${faces.map((f, i) => `<section class="face"><h4><span>${faceName(b, i)}</span><span class="mute">${esc(f.label || '')}</span></h4><div class="pkg" style="--c:${cols}">${Array.from({length:b.fmt || 9}, (_, j) => pocket(f.slots[j], j)).join('')}</div></section>`).join('') || '<div class="empty">Aucune carte à ranger avec ces réglages.</div>'}</div>`;
 }
 const tips = (b, used, cap) => {

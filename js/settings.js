@@ -24,6 +24,7 @@ App.views.profil = () => {
   <div class="sec"><h2>Affichage</h2></div>
   <div class="form card"><label>${t('Thème')}<select data-chg="pSet" data-k="theme">${[['auto','Automatique'],['light','Clair'],['dark','Sombre']].map(([k, l]) => `<option value="${k}" ${(p.theme || 'auto') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
   <label>Couleur<select data-chg="pSet" data-k="accent">${[['red','Rouge'],['blue','Bleu'],['green','Vert'],['purple','Violet'],['black','Noir'],['yellow','Jaune']].map(([k, l]) => `<option value="${k}" ${(p.accent || 'red') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+  <label>Images des cartes<select data-chg="pImg"><option value="1" ${!p.noImg ? 'selected' : ''}>Afficher</option><option value="0" ${p.noImg ? 'selected' : ''}>Masquer (économise les données)</option></select></label>
   <label>${t('Langue')}<select data-chg="pSet" data-k="lang"><option value="fr" ${p.lang !== 'en' ? 'selected' : ''}>Français</option><option value="en" ${p.lang === 'en' ? 'selected' : ''}>English</option></select></label>
   <label>${t('Devise')}<select data-chg="pSet" data-k="cur">${Object.keys({EUR:1, USD:1, GBP:1, CHF:1, CAD:1}).map(c => `<option ${(p.cur || 'EUR') === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
   ${(p.cur || 'EUR') !== 'EUR' ? `<label>Taux 1 € = ? ${esc(p.cur)}<input type="number" step="0.0001" min="0" value="${(p.rates || {})[p.cur] ?? ({USD:1.05, GBP:0.84, CHF:0.94, CAD:1.47})[p.cur]}" data-chg="pRate"></label>` : ''}</div>
@@ -39,6 +40,7 @@ App.views.profil = () => {
 
   <div class="sec"><h2>Mes données</h2></div>
   <div class="row"><button class="b" data-act="expColl">${t('Exporter')} collection (CSV)</button><button class="b" data-act="expTours">${t('Exporter')} tournois (CSV)</button><button class="b" data-act="expPdf">Inventaire PDF (assurance)</button></div>
+  <p class="mute" style="font-size:13px;margin-top:10px">Images des cartes : Scryfall (Magic), pokemontcg.io (Pokémon), optcgapi.com (One Piece), Lorcast (Lorcana). Les autres jeux affichent une carte stylisée. Images © leurs éditeurs respectifs.</p>
   <p class="mute" style="font-size:13px;margin-top:10px">${S.meta?.updated ? `Prix Cardmarket mis à jour le ${App.fmtDate(S.meta.updated)}.` : ''} ${S.meta?.games ? Object.entries(S.meta.games).map(([g, m]) => `${esc(GAMES[g]?.name || g)} : ${m.cards} cartes`).join(' · ') : ''}</p>
 
   <div class="sec"><h2>Installer l’appli</h2></div>
@@ -50,6 +52,7 @@ document.addEventListener('submit', async e => { if (e.target.id !== 'pfF') retu
   await App.saveProf({pseudo:String(f.get('ps')).trim(), pl:App.norm(f.get('ps')), deflang:f.get('dl'), games:gs.length ? gs : Object.keys(GAMES)}); App.toast('Profil enregistré'); App.render(); });
 App.act.pPriv = async el => { await App.saveProf({privacy:{...(S.prof.privacy || {}), [el.dataset.k]:el.checked}}); App.toast('Enregistré'); };
 App.act.pSet = async el => { await App.saveProf({[el.dataset.k]:el.value}); App.render(); };
+App.act.pImg = async el => { await App.saveProf({noImg:el.value === '0'}); App.render(); };
 App.act.pRate = async el => { await App.saveProf({rates:{...(S.prof.rates || {}), [S.prof.cur]:+el.value || 1}}); App.toast('Taux enregistré'); };
 App.act.pCoef = async el => { const k = el.dataset.t; const base = k === 'ccoef' ? {...App.CCOEF, ...(S.prof.ccoef || {})} : {...(S.prof.lcoef || {})}; base[el.dataset.k] = Math.max(0, +el.value || 0); await App.saveProf({[k]:base}); App.toast('Coefficient enregistré'); };
 App.act.logout = async () => { if (await App.confirm('Se déconnecter ?', 'Déconnexion')) await Store.logout(); };
