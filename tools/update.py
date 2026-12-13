@@ -21,6 +21,9 @@ GAMES = {
     "yugioh": {"hint": 3, "kw": ["yugioh", "yu-gi-oh", "yu gi oh"]},
     "swu": {"hint": 21, "kw": ["star wars unlimited"]},
     "riftbound": {"hint": 22, "kw": ["riftbound"]},
+    "lorcana": {"hint": 19, "kw": ["lorcana"]},
+    "cyberpunk": {"hint": 23, "kw": ["cyberpunk"]},
+    "gundam": {"hint": 24, "kw": ["gundam"]},
 }
 MAX_HIST = 120  # jours gardes par carte suivie
 
