@@ -295,7 +295,20 @@ def op_traits(src):
                 typ = "/".join(map(str, typ))
             if code and typ and isinstance(typ, str):
                 out[str(code).upper()] = typ.strip()
+            if code:  # leaders et cartes « autant d'exemplaires que voulu »
+                kind = ""
+                if norm(str(d.get("cardtype") or "")) == "leader":
+                    kind = "L"
+                elif re.search(r"any number of (this card|cards)", str(d.get("cardtext") or ""), re.I):
+                    kind = "U"
+                if kind:
+                    KINDS[str(code).upper()] = kind
+                if kind == "L" and d.get("cardcolor"):
+                    LCOL[str(code).upper()] = str(d.get("cardcolor"))
     return out
+
+
+KINDS, LCOL = {}, {}
 
 
 def main():
@@ -318,6 +331,7 @@ def main():
         g = build_game(key, gid, cache[gid], a.src)
         if key == "onepiece":
             g["traits"] = op_traits(a.src)
+            g["kinds"], g["lcol"] = KINDS, LCOL
             print("  onepiece: %d types d'equipage" % len(g["traits"]))
         allprices[key] = g["prices"]
         path = os.path.join(a.out, "data", "g_%s.json" % key)
