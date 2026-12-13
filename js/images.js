@@ -106,8 +106,9 @@ App.opVariants = id => { const c = App.card('onepiece', id); const code = c && o
 App.opPick = id => {
   const u = S.prof?.imgPick?.[id]; if (u) return {label:u[0], h:u[1], user:1};
   const o = S.cat.onepiece?.opi; if (!o || o.m?.[id]) return null;
-  const vs = App.opVariants(id).filter(v => !v.jp && !PC_STD.test(v.label));
-  return vs.length === 1 ? vs[0] : null; // une seule variante spéciale possible : on la prend
+  const all = App.opVariants(id).filter(v => !PC_STD.test(v.label)); const vs = all.filter(v => !v.jp);
+  if (vs.length === 1) return vs[0]; // une seule variante spéciale possible : on la prend
+  const vj = all.filter(v => v.jp); return !vs.length && vj.length === 1 ? vj[0] : null; // exclusivité japonaise (Base Shop…)
 };
 /* nouvelle correspondance publiée cette nuit : on oublie les images One Piece mémorisées */
 App.opStamp = o => { const t = o?.st?.t; if (!t || LS.get('dv_opt', 0) === t) return; Object.keys(cache).forEach(k => { if (k.startsWith('onepiece:')) delete cache[k]; }); saveCache(); LS.set('dv_opt', t); };

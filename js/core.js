@@ -284,9 +284,12 @@ App.search = (g, q, opt={}) => {
   const words = norm(q).split(' ').filter(Boolean); if (!words.length) return [];
   const pool = opt.sealed ? cat.sealed : opt.all ? cat.list.concat(cat.sealed) : cat.list;
   const out = [];
-  for (const c of pool) { if (words.every(w => c.k.includes(w) || (c.nr && norm(c.nr).includes(w)))) { out.push(c); if (out.length >= 2000) break; } }
+  // on cherche aussi dans le nom de l'extension et la provenance (coffret, promo…) : « base shop », « anniversary », « romance dawn »…
+  const ext = c => c._x ?? (c._x = norm((cat.expName?.[c.e] || '') + ' ' + (cat.src?.[c.id] || '') + ' ' + (g === 'onepiece' && App.opPick ? (App.opPick(c.id)?.label || '') : '')));
+  for (const c of pool) { if (words.every(w => c.k.includes(w) || (c.nr && norm(c.nr).includes(w)) || ext(c).includes(w))) { out.push(c); if (out.length >= 2000) break; } }
   const q0 = norm(q); const alt = c => /non-english|asia|pre-release|prerelease|release event|jumbo|chinese|japanese|korean/i.test(cat.expName?.[c.e] || '') ? 1 : 0;
-  out.sort((a, b) => (b.k.startsWith(q0) - a.k.startsWith(q0)) || (alt(a) - alt(b)) || (b.e - a.e) || (a.id - b.id));
+  const inName = c => words.every(w => c.k.includes(w)) ? 0 : 1;
+  out.sort((a, b) => (inName(a) - inName(b)) || (b.k.startsWith(q0) - a.k.startsWith(q0)) || (alt(a) - alt(b)) || (b.e - a.e) || (a.id - b.id));
   return out.slice(0, opt.limit || 80);
 };
 App.cardOrder = (a, b) => { const ca = (a.n.match(/\(([A-Z]{1,5}\d{0,3}[a-z]?-\d+[a-z]?)\)/) || [])[1] || a.nr, cb = (b.n.match(/\(([A-Z]{1,5}\d{0,3}[a-z]?-\d+[a-z]?)\)/) || [])[1] || b.nr;
