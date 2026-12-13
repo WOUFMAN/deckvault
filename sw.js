@@ -1,5 +1,5 @@
 /* DeckVault – service worker : hors ligne + notifications push */
-const V = 'dv-v1';
+const V = 'dv-v2';
 const SHELL = ['./', 'index.html', 'config.js', 'css/app.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/core.js', 'js/images.js', 'js/home.js', 'js/collection.js', 'js/affinity.js', 'js/binders.js', 'js/decks.js', 'js/tournaments.js', 'js/social.js', 'js/settings.js',
   'vendor/supabase.js', 'fonts/archivo-latin-wdth-normal.woff2', 'fonts/archivo-latin-ext-wdth-normal.woff2', 'vendor/qrcode.js', 'vendor/jspdf.umd.min.js'];
@@ -13,11 +13,11 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (u.pathname.includes('/data/')) { // données : réseau d'abord, cache si hors ligne
-    e.respondWith(fetch(e.request).then(r => { const cl = r.clone(); caches.open('dv-data').then(c => c.put(u.pathname, cl)); return r; }).catch(() => caches.open('dv-data').then(c => c.match(u.pathname))));
+    e.respondWith(fetch(new Request(e.request, {cache:'no-cache'})).then(r => { const cl = r.clone(); caches.open('dv-data').then(c => c.put(u.pathname, cl)); return r; }).catch(() => caches.open('dv-data').then(c => c.match(u.pathname))));
     return;
   }
   // appli : réseau d'abord (mises à jour immédiates), cache si hors ligne
-  e.respondWith(fetch(e.request).then(r => { if (r.ok) { const cl = r.clone(); caches.open(V).then(c => c.put(e.request, cl)); } return r; }).catch(() => caches.match(e.request, {ignoreSearch:true}).then(r => r || caches.match('index.html'))));
+  e.respondWith(fetch(e.request.mode === 'navigate' ? e.request : new Request(e.request, {cache:'no-cache'})).then(r => { if (r.ok) { const cl = r.clone(); caches.open(V).then(c => c.put(e.request, cl)); } return r; }).catch(() => caches.match(e.request, {ignoreSearch:true}).then(r => r || caches.match('index.html'))));
 });
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data.json(); } catch { d = {title:'DeckVault', body:e.data ? e.data.text() : ''}; }
