@@ -289,15 +289,11 @@ def main():
     by_e = defaultdict(Counter)
     for pid, sl in getattr(match, "slugs", {}).items():
         by_e[products[pid][1]][sl] += 1
-    best_for_slug = {}
-    for e, cnt in by_e.items():
-        slug, w = cnt.most_common(1)[0]
-        if w > best_for_slug.get(slug, (0, None))[0]:
-            best_for_slug[slug] = (w, e)
+    orig_exps = dict(exps)
     for e, cnt in by_e.items():
         slug, w = cnt.most_common(1)[0]; tot = sum(cnt.values())
-        if w < 3 or w / tot < 0.9 or best_for_slug[slug][1] != e:
-            continue  # plusieurs extensions Cardmarket pour un même nom : on ne renomme que la principale
+        if w < 3 or w / tot < 0.9:
+            continue
         nice = slug.replace("-", " ")
         for lab, _ in labs_by_exp[e].most_common():  # même nom avec la ponctuation de Limitless
             if re.sub(r"[^a-z0-9]", "", lab.lower()) == re.sub(r"[^a-z0-9]", "", slug.lower()):
@@ -330,18 +326,19 @@ def main():
     import bisect
     def box_name(n):
         return re.sub(r"\s*\((English|Japanese|Asia|Non-English)[^)]*\)\s*$", "", re.sub(r"(?i)^one piece( card game)?\s+", "", n)).strip()
-    singles = sorted(int(r[0]) for r in g["cards"])
-    sset = set(singles)
+    by_exp_ids = defaultdict(set)
+    for r in g["cards"]:
+        by_exp_ids[r[2]].add(int(r[0]))
     nbox = 0
     for r in g["cards"]:
         pid = int(r[0])
         if str(pid) in g["src"] or str(pid) in labels:
             continue
-        en = exps.get(str(r[2]), "")
-        if not re.search(r"(?i)coffrets|promo|special|premium|misc", en):
-            continue
+        en = orig_exps.get(str(r[2]), "")
+        if not re.search(r"(?i)coffrets|premium|misc", en) or re.search(r"(?i)promo", en):
+            continue  # seulement les extensions « fourre-tout » de coffrets (pas les promos, ajoutées au fil du temps)
         # le coffret qui suit la série de cartes consécutives
-        x = pid
+        x = pid; sset = by_exp_ids[r[2]]  # cartes consécutives de la même extension
         while any(x + k in sset for k in (1, 2, 3)):
             x = next(x + k for k in (1, 2, 3) if x + k in sset)
             if x - pid > 40:
