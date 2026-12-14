@@ -4,9 +4,9 @@
    Les images ne sont cherchées que pour les cartes affichées à l'écran, puis gardées en cache. */
 {
 const {esc, norm, GAMES} = App; const S = App.S; const LS = App.LS;
-const CACHE_KEY = 'dv_img7'; const RETRY = 7 * 864e5;
+const CACHE_KEY = 'dv_img8'; const RETRY = 7 * 864e5;
 let cache = LS.get(CACHE_KEY, {});
-['dv_img2','dv_img3','dv_img4','dv_img5','dv_img6'].forEach(k => { try { localStorage.removeItem(k); } catch {} });
+['dv_img2','dv_img3','dv_img4','dv_img5','dv_img6','dv_img7'].forEach(k => { try { localStorage.removeItem(k); } catch {} });
 const saveCache = App.debounce(() => { try { LS.set(CACHE_KEY, cache); } catch { cache = {}; } }, 1500);
 const key = (g, id) => g + ':' + id;
 App.IMG_GAMES = ['magic', 'pokemon', 'onepiece', 'lorcana'];
@@ -200,7 +200,7 @@ App.pickPk = async (id, q) => {
 };
 let pkMapP = null;
 let pkMapV = null;
-const pkMap = () => pkMapP || (pkMapP = fetch('data/pk_img.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).catch(() => null).then(m => (pkMapV = m)));
+const pkMap = () => pkMapP || (pkMapP = fetch('data/pk_img.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).catch(() => null).then(m => { pkMapV = m; if (m) { const n = Object.keys(m).length; if (LS.get('dv_pkn', 0) !== n) { for (const k in cache) if (k.startsWith('pokemon') && !cache[k].u) delete cache[k]; saveCache(); LS.set('dv_pkn', n); } } if (m && document.querySelector('span.cimg[data-img^="pokemon:"]')) App.rerender(); return m; }));
 const opCards = {};
 const opCard = code => opCards[code] || (opCards[code] = enqueue('optcg', () => getJson('https://optcgapi.com/api/sets/card/' + code + '/').catch(() => null), 150)
   .then(d => Array.isArray(d) ? d.filter(x => x.card_image) : null));
@@ -291,5 +291,5 @@ App.zoom = src => { if (!src) return; let z = document.getElementById('zoomV');
 App.act.zoomCard = el => { const u = App.imgUrl(el.dataset.g, el.dataset.p) || syncUrl(el.dataset.g, el.dataset.p); if (u) App.zoom(u); else App.toast('Pas d’image pour cette carte'); };
 document.addEventListener('click', e => { const im = e.target.closest && e.target.closest('#mbody img.cimg'); if (im) { e.preventDefault(); e.stopPropagation(); App.zoom(im.currentSrc || im.src); } }, true);
 document.addEventListener('keydown', e => { const z = document.getElementById('zoomV'); if (e.key === 'Escape' && z && !z.hidden) { z.hidden = true; e.stopPropagation(); } }, true);
-App.clearImgCache = () => { cache = {}; LS.set(CACHE_KEY, {}); LS.set(PK_KEY, {}); ['dv_img2','dv_img3','dv_img4','dv_img5','dv_img6'].forEach(k => localStorage.removeItem(k)); };
+App.clearImgCache = () => { cache = {}; LS.set(CACHE_KEY, {}); LS.set(PK_KEY, {}); ['dv_img2','dv_img3','dv_img4','dv_img5','dv_img6','dv_img7'].forEach(k => localStorage.removeItem(k)); };
 }
