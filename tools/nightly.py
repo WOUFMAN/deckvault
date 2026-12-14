@@ -321,7 +321,7 @@ def main():
         gop = os.path.join(site, "data", "g_onepiece.json")
         if os.path.exists(gop):
             quick = ENV("GITHUB_EVENT_NAME") == "push"  # mise à jour de l'appli : publication rapide, le gros du travail se fait la nuit
-            env = {**os.environ, **({"OP_IMG_BUDGET": "240", "OP_ART_BUDGET": "60"} if quick else {})}
+            env = {**os.environ, **({"OP_IMG_BUDGET": "240", "OP_ART_BUDGET": "60", "OP_PC_BUDGET": "60"} if quick else {})}
             subprocess.run([sys.executable, os.path.join(ROOT, "tools", "onepiece_images.py"), gop,
                             os.path.join(site, "data", "op_pages.json"), os.path.join(site, "data"), "tracked.json"],
                            check=True, timeout=3000, env=env)

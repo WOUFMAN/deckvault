@@ -238,12 +238,15 @@ def main():
     print("Illustrateurs : %d pages lues (%d restantes)" % (an, max(0, len(art_todo) - an)))
     m, exp2slug, labels, realv = match(products, pages, prices)
     # cartes des collections sans image Limitless (promos, coffrets...) : variantes et images PriceCharting
-    pc_codes = sorted({products[p][0] for p in tracked if p in products and not m.get(p)})
+    # toutes les fiches sans image exacte, celles des collections d'abord, puis le reste du catalogue au fil des nuits
+    tr_pc = {products[p][0] for p in tracked if p in products and not m.get(p)}
+    pc_codes = sorted({products[p][0] for p in products if not m.get(p)}, key=lambda c: (c not in tr_pc, c))
     pc_ok = pc_err = 0
+    pc_start = time.time(); PC_BUDGET = float(os.environ.get("OP_PC_BUDGET", "900"))
     for code in pc_codes:
-        if code in pc and now - pc[code].get("t", 0) < REFRESH and pc[code].get("i"):
+        if code in pc and now - pc[code].get("t", 0) < (REFRESH if pc[code].get("i") else 3 * REFRESH):
             continue
-        if pc_err >= 5 or time.time() - start > BUDGET + ART_BUDGET + 300:
+        if pc_err >= 5 or (code not in tr_pc and time.time() - pc_start > PC_BUDGET):
             break
         try:
             req = urllib.request.Request(PC_SEARCH + code, headers={"User-Agent": UA})
