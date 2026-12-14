@@ -75,6 +75,15 @@ App.act.seenAlert = async el => { const items = {...(S.alerts.items || {})}; if 
 
 /* ---------- vue Accueil ---------- */
 S.sub.homeP = S.sub.homeP || 30;
+/* vitrine : les cartes les plus précieuses de la collection, en éventail */
+function vitrine(lines){
+  if (S.prof?.noImg) return '';
+  const seen = new Set(); const top = lines.filter(l => !l.s && S.cat[l.g]).map(l => ({l, u:App.unit(l.g, l) || 0})).sort((a, b) => b.u - a.u)
+    .filter(x => { const k = x.l.g + x.l.p; if (seen.has(k) || !x.u) return false; seen.add(k); return true; }).slice(0, 10);
+  if (top.length < 3) return '';
+  return `<div class="sec"><h2>Ta vitrine</h2><small class="mute">tes cartes les plus précieuses</small></div>
+  <div class="vitrine">${top.map((x, i) => { const c = App.card(x.l.g, x.l.p); return `<button class="vc" style="--i:${i}" data-act="cardInfo" data-g="${x.l.g}" data-p="${x.l.p}" title="${esc(c?.n || x.l.n)}">${App.thumb(x.l.g, x.l.p, c?.n || x.l.n, '', x.l.l)}<span class="holo"></span><span class="vv">${money(x.u, {round:x.u >= 100})}</span></button>`; }).join('')}</div>`;
+}
 App.views.accueil = () => {
   const p = S.prof || {};
   const lines = App.lines(); const val = App.collValue(); const cost = App.collCost();
@@ -100,6 +109,7 @@ App.views.accueil = () => {
     ${ch != null || cost ? `<div class="chg">${ch != null ? `${ch >= 0 ? '▲' : '▼'} ${money(ch, {sign:true})} depuis le ${App.fmtDate(ser[ser.length - 2][0])}` : ''}${ch != null && cost ? ' · ' : ''}${cost ? `plus-value ${money(val - cost, {sign:true})}` : ''}</div>` : ''}
     ${loadingGames.length ? `<small>Chargement des prix ${loadingGames.map(g => esc(GAMES[g].name) + ` <span id="prog-${g}"></span>`).join(', ')}…</small>` : S.meta?.updated ? `<small>Prix Cardmarket du ${App.fmtDate(S.meta.updated)}</small>` : ''}
   </div>
+  ${vitrine(lines)}
   <div class="sec"><h2>${t('Évolution')}</h2><div class="seg">${[[7,'7 j'],[30,'1 mois'],[365,'1 an'],[0,'Tout']].map(([d, l]) => `<button class="${P === d ? 'on' : ''}" data-act="homeP" data-d="${d}">${l}</button>`).join('')}</div></div>
   <svg id="valChart" class="chart" role="img" aria-label="Évolution de la valeur"></svg>
   ${per.length ? `<div class="sec"><h2>Par jeu</h2></div><div class="list">${per.map(x => `<a class="li" href="#collection" data-act="pickGame" data-g="${x.g}" style="text-decoration:none">${App.gdot(x.g)}<span class="t"><b>${esc(GAMES[x.g].name)}</b><span class="bar" style="margin-top:6px"><i style="width:${x.v / mx * 100}%;background:${GAMES[x.g].c}"></i></span></span><span class="v">${money(x.v)}</span></a>`).join('')}</div>` : `<div class="empty" style="margin-top:16px">Ta collection est vide. <a href="#collection">Ajoute tes premières cartes</a>.</div>`}
