@@ -107,7 +107,7 @@ App.opVariants = id => { const c = App.card('onepiece', id); const code = c && (
 /* choix de l'image PriceCharting d'une fiche sans image exacte (avec cache) */
 let pkCache = new Map(), pkFor = null, pkUser = null;
 App.opPick = id => {
-  const u = S.prof?.imgPick?.[id]; if (u) return {label:u[0], h:u[1], user:1};
+  const u = S.prof?.imgPick?.[id]; if (u) return {label:u[0], h:u[1], set:u[2] || '', jp:/japanese|chinese/i.test(u[2] || ''), user:1};
   const o = S.cat.onepiece?.opi; if (!o || o.m?.[id]) return null;
   if (pkFor !== o || pkUser !== S.prof?.imgPick) { pkCache = new Map(); pkFor = o; pkUser = S.prof?.imgPick; }
   if (pkCache.has(+id)) return pkCache.get(+id);
@@ -154,7 +154,7 @@ App.pickImg = id => {
   <div class="row" style="margin-top:12px">${cur ? '<button class="b" id="piClr">Retirer mon choix</button>' : ''}<button class="b" id="piX">Annuler</button></div>`);
   const save = async val => { const ip = {...(S.prof?.imgPick || {})}; if (val) ip[id] = val; else delete ip[id];
     await App.saveProf({imgPick:ip}); App.forgetImg('onepiece', id); App.close(); App.render(); };
-  document.querySelectorAll('.modal .ccard[data-i], #modal .ccard[data-i]').forEach(b => b.onclick = () => { const v = vs[+b.dataset.i]; save([v.label || 'Version normale', v.h]); });
+  document.querySelectorAll('.modal .ccard[data-i], #modal .ccard[data-i]').forEach(b => b.onclick = () => { const v = vs[+b.dataset.i]; save([v.label || 'Version normale', v.h, v.set || '']); });
   const clr = document.getElementById('piClr'); if (clr) clr.onclick = () => save(null);
   document.getElementById('piX').onclick = () => App.close();
 };
