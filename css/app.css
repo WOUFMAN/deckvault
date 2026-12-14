@@ -133,3 +133,56 @@ img.avt{object-fit:cover;background:var(--bg3)}
 .ccard,.cinfo>div,.pk.wimg{position:relative}.apx{position:absolute;top:4px;right:34px;z-index:3;font-style:normal;font-weight:800;font-size:12px;line-height:1;background:rgb(0 0 0/.72);color:#fff;border-radius:6px;padding:3px 5px;pointer-events:auto}.li .apx{display:none}
 #zoomV{position:fixed;inset:0;z-index:90;background:rgb(0 0 0/.86);display:grid;place-items:center;cursor:zoom-out}#zoomV[hidden]{display:none}#zoomV img{max-width:94vw;max-height:92vh;border-radius:14px;box-shadow:0 10px 40px rgb(0 0 0/.5)}#zoomV .ib{position:absolute;top:14px;right:14px;color:#fff;font-size:20px;background:rgb(255 255 255/.15);border-radius:50%;width:40px;height:40px}#mbody img.cimg{cursor:zoom-in}.zb{position:absolute;top:4px;right:4px;z-index:3;background:rgb(0 0 0/.6);color:#fff;border-radius:8px;width:26px;height:26px;display:grid;place-items:center;font-size:14px;cursor:zoom-in}
 .mbox:has(.robin){max-width:min(1100px,96vw);width:96vw}.robin .face{break-inside:avoid}
+/* ================= thème « vitrine premium » ================= */
+:root{--bg:light-dark(#f6f5f3,#0a0a0e);--bg2:light-dark(#ffffff,#14141a);--bg3:light-dark(#ecebe8,#1f1f27);--line:light-dark(#e2dfdb,rgb(255 255 255/.08));
+--r:16px;--glow:color-mix(in oklab,var(--brand) 55%,transparent);--sh:0 1px 0 rgb(255 255 255/.04) inset,0 10px 30px -12px rgb(0 0 0/.55)}
+body{background:radial-gradient(1100px 620px at 8% -8%,color-mix(in oklab,var(--brand) 20%,transparent),transparent 62%),radial-gradient(900px 520px at 105% 0%,light-dark(rgb(120 90 255/.05),rgb(120 90 255/.10)),transparent 60%),var(--bg);background-attachment:fixed}
+h1{letter-spacing:-.025em}h2{letter-spacing:-.01em}
+.big,.kpi b,.val,.ccard .val{font-variant-numeric:tabular-nums}
+/* barre du haut et menu en verre */
+#top{background:color-mix(in oklab,var(--bg) 70%,transparent);color:var(--ink);-webkit-backdrop-filter:blur(16px) saturate(1.5);backdrop-filter:blur(16px) saturate(1.5);border-bottom:1px solid var(--line)}
+#top::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:linear-gradient(90deg,transparent,var(--brand),transparent);opacity:.7}
+#top .mark{color:var(--brand);box-shadow:5px 2px 0 -1px var(--brand),0 0 18px var(--glow)}
+#top .av{background:var(--bg3);color:var(--ink)}#bellDot{border-color:var(--bg)}
+#nav{background:color-mix(in oklab,var(--bg) 78%,transparent);-webkit-backdrop-filter:blur(16px) saturate(1.4);backdrop-filter:blur(16px) saturate(1.4);border-color:var(--line)}
+#nav a{transition:color .2s,background .2s}#nav a:hover{color:var(--ink)}
+#nav a.on{color:var(--brand);background:color-mix(in oklab,var(--brand) 14%,transparent);box-shadow:0 0 0 1px color-mix(in oklab,var(--brand) 30%,transparent) inset,0 6px 22px -10px var(--glow)}
+@media(min-width:900px){#nav a{margin:2px 10px}}
+/* bandeau valeur : carte holographique */
+.hero{position:relative;overflow:hidden;margin:4px 0 18px;border-radius:24px;padding:22px 24px 26px;color:#fff;
+background:radial-gradient(120% 140% at 0% 0%,color-mix(in oklab,var(--brand) 92%,#fff 8%),color-mix(in oklab,var(--brand) 55%,#0b0612) 55%,#0b0612 100%);
+box-shadow:0 24px 60px -24px var(--glow),0 1px 0 rgb(255 255 255/.18) inset;border:1px solid rgb(255 255 255/.10)}
+.hero::before{content:"";position:absolute;inset:-40%;background:conic-gradient(from 210deg,transparent 0 40%,rgb(255 255 255/.10),rgb(120 200 255/.10),rgb(255 120 220/.10),transparent 60% 100%);animation:holo 14s linear infinite;pointer-events:none;filter:blur(28px);opacity:.9}
+.hero::after{content:"";position:absolute;right:-60px;top:-60px;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,rgb(255 255 255/.16),transparent 65%);pointer-events:none}
+.hero>*{position:relative;z-index:1}
+.hero .big{background:linear-gradient(180deg,#fff 30%,color-mix(in oklab,#fff 70%,var(--gold)));-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 6px 18px rgb(0 0 0/.25))}
+@keyframes holo{to{transform:rotate(360deg)}}
+/* surfaces */
+.card,.kpi,.li{background:linear-gradient(180deg,light-dark(rgb(255 255 255/.6),rgb(255 255 255/.035)),transparent),var(--bg2);border:1px solid var(--line);box-shadow:var(--sh)}
+.kpi b{background:linear-gradient(180deg,var(--ink),color-mix(in oklab,var(--ink) 65%,var(--brand)));-webkit-background-clip:text;background-clip:text;color:transparent}
+button.li,a.li{transition:transform .15s,border-color .2s,box-shadow .2s}button.li:hover,a.li:hover{transform:translateY(-1px);border-color:color-mix(in oklab,var(--brand) 40%,var(--line));box-shadow:var(--sh),0 8px 26px -14px var(--glow)}
+.mbox{background:linear-gradient(180deg,light-dark(#fff,#17171e),var(--bg2));border:1px solid var(--line);box-shadow:0 30px 80px -20px rgb(0 0 0/.7)}
+#modal{background:rgb(4 4 8/.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+input,select,textarea{background:var(--bg2);border:1px solid var(--line);transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{border-color:color-mix(in oklab,var(--brand) 60%,var(--line));box-shadow:0 0 0 4px color-mix(in oklab,var(--brand) 18%,transparent);outline:none}
+/* boutons */
+.b{background:var(--bg3);border:1px solid var(--line);transition:transform .12s,box-shadow .2s,background .2s}
+.b:hover:not(:disabled){transform:translateY(-1px)}
+.b.p{background:linear-gradient(135deg,color-mix(in oklab,var(--brand) 80%,#fff 20%),var(--brand) 45%,var(--brand2));border-color:transparent;box-shadow:0 8px 24px -10px var(--glow),0 1px 0 rgb(255 255 255/.25) inset}
+.tab,.seg{border:1px solid var(--line)}.tab{background:var(--bg2);transition:background .2s,color .2s}
+.tab.on,.seg button.on{background:linear-gradient(135deg,var(--brand),var(--brand2));color:var(--on);border-color:transparent;box-shadow:0 6px 18px -8px var(--glow)}
+.seg{background:var(--bg2)}
+/* cartes en grille : comme dans un classeur haut de gamme */
+.ccard .cimg{border-radius:10px;box-shadow:0 1px 0 rgb(255 255 255/.08) inset,0 12px 26px -12px rgb(0 0 0/.75);transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
+.ccard:hover .cimg{transform:translateY(-4px) scale(1.02);box-shadow:0 18px 34px -12px rgb(0 0 0/.8),0 0 0 1px color-mix(in oklab,var(--brand) 45%,transparent)}
+.cimg.ph{background:linear-gradient(135deg,color-mix(in oklab,var(--gc,#888) 35%,var(--bg3)),var(--bg3));border:1px solid var(--line)}
+/* vitrine de l'accueil */
+.vitrine{display:flex;gap:14px;overflow-x:auto;padding:14px 6px 22px;margin:0 -6px;scroll-snap-type:x mandatory;scrollbar-width:none;perspective:900px}.vitrine::-webkit-scrollbar{display:none}
+.vc{position:relative;flex:none;width:clamp(120px,22vw,170px);scroll-snap-align:start;border-radius:12px;transform:rotateY(calc((var(--i) - 2) * -2deg)) translateY(calc(var(--i) * 0px));transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+.vc .cimg{width:100%;border-radius:12px;box-shadow:0 22px 40px -18px rgb(0 0 0/.85),0 0 0 1px rgb(255 255 255/.08)}
+.vc .holo{position:absolute;inset:0;border-radius:12px;pointer-events:none;background:linear-gradient(115deg,transparent 30%,rgb(255 255 255/.28) 45%,rgb(140 220 255/.18) 52%,rgb(255 140 230/.16) 58%,transparent 70%);background-size:250% 100%;background-position:120% 0;mix-blend-mode:screen;opacity:0;transition:opacity .3s}
+.vc:hover{transform:translateY(-8px) rotateY(0) scale(1.03)}.vc:hover .holo{opacity:1;animation:shine 1.4s ease forwards}
+.vc .vv{position:absolute;left:8px;bottom:8px;background:rgb(10 10 14/.78);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:#fff;font-weight:800;font-size:13px;padding:3px 9px;border-radius:999px;border:1px solid rgb(255 255 255/.12)}
+@keyframes shine{from{background-position:120% 0}to{background-position:-30% 0}}
+/* titres de section */
+.sec h2{display:flex;align-items:center;gap:10px}.sec h2::before{content:"";width:4px;height:20px;border-radius:4px;background:linear-gradient(180deg,var(--brand),var(--brand2));box-shadow:0 0 12px var(--glow)}
