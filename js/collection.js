@@ -33,13 +33,14 @@ function viewCards(g){
   const q = norm(S.sub.cq); if (q) L = L.filter(l => norm((App.card(g, l.p)?.n || l.n) + ' ' + App.expName(g, l.e)).includes(q));
   if (S.sub.cb) L = L.filter(l => (l.bd || '') === S.sub.cb);
   if (S.sub.cl) L = L.filter(l => l.l === S.sub.cl);
-  const srt = {val:(a, b) => App.lineVal(b) - App.lineVal(a), name:(a, b) => (a.n || '').localeCompare(b.n || ''), date:(a, b) => (b.ts || 0) - (a.ts || 0) || (b.d || '').localeCompare(a.d || '') || String(b.lid).localeCompare(String(a.lid)), set:(a, b) => (b.e - a.e) || (a.n || '').localeCompare(b.n || '')}[S.sub.cs];
+  const srt = {val:(a, b) => App.lineVal(b) - App.lineVal(a), qty:(a, b) => (qtyOf[b.g + b.p] || 0) - (qtyOf[a.g + a.p] || 0) || (b.q || 0) - (a.q || 0) || App.lineVal(b) - App.lineVal(a), name:(a, b) => (a.n || '').localeCompare(b.n || ''), date:(a, b) => (b.ts || 0) - (a.ts || 0) || (b.d || '').localeCompare(a.d || '') || String(b.lid).localeCompare(String(a.lid)), set:(a, b) => (b.e - a.e) || (a.n || '').localeCompare(b.n || '')}[S.sub.cs];
+  const qtyOf = {}; App.lines(g).forEach(l => { qtyOf[l.g + l.p] = (qtyOf[l.g + l.p] || 0) + (l.q || 0); }); // même carte sur plusieurs lignes (langues, états) : total
   L.sort(srt);
   const binders = S.prof?.binders || [];
   const shown = L.slice(0, S.sub.cn);
   return `<div class="row" style="margin:6px 0 10px"><button class="b p" data-act="addCard" data-s="${sealed ? 1 : ''}">+ ${t('Ajouter')}</button>${sealed ? '' : `<button class="b" data-act="bulkAdd">Ajout par extension</button><button class="b" data-act="importCsv">${t('Importer')} CSV</button>`}<button class="b" data-act="cTab" data-t="binders">${t('Classeurs')}</button></div>
   <div class="filters"><div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Filtrer ma collection" value="${esc(S.sub.cq)}" data-inp="cFilter" aria-label="Filtrer ma collection"></div>
-  <label>Trier<select data-chg="cSort">${[['val','Valeur'],['name','Nom'],['date','Ajout récent'],['set','Extension']].map(([k, l]) => `<option value="${k}" ${S.sub.cs === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+  <label>Trier<select data-chg="cSort">${[['val','Valeur'],['qty','Nombre d’exemplaires'],['name','Nom'],['date','Ajout récent'],['set','Extension']].map(([k, l]) => `<option value="${k}" ${S.sub.cs === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
   <label>Classeur<select data-chg="cBinder"><option value="">Tous</option>${binders.map(b => `<option value="${esc(b.id)}" ${S.sub.cb === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
   <label>Langue<select data-chg="cLang"><option value="">Toutes</option>${App.langOpts(S.sub.cl)}</select></label></div>
   <div class="row sp" style="margin-bottom:8px"><span class="mute" style="font-size:14px">${L.length} ligne(s)</span><div class="seg"><button class="${S.sub.cv !== 'list' ? 'on' : ''}" data-act="cView" data-v="grid">Grille</button><button class="${S.sub.cv === 'list' ? 'on' : ''}" data-act="cView" data-v="list">Liste</button></div></div>
@@ -109,7 +110,7 @@ function lineForm(g, c, l, doc, lid){
   if (isNew && !c.s) { const al = App.langsFor(g, c); if (!al.includes(l.l)) l = {...l, l:al[0]}; }
   const binders = S.prof?.binders || [];
   const pr = App.priceArr(g, c.id);
-  App.modal(`<div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:12px"><div style="width:86px;flex:none">${App.thumb(g, c.id, c.n, '', l.l)}${!isNew && !c.s ? `<button type="button" class="b" id="lnVer" style="width:100%;margin-top:6px;padding:4px;font-size:12px">Changer de version</button>` : ''}${g === 'onepiece' ? `<button type="button" class="b" id="lnImg" style="width:100%;margin-top:6px;padding:4px;font-size:12px">Changer l’image</button>` : ''}</div><div><h2>${esc(c.n)}</h2><p class="mute">${esc(GAMES[g].name)} · ${esc(App.setOf(g, c.id, c.e))}${c.nr ? ' · ' + esc(c.nr) : ''}</p>${App.expHint(g, c.e, c.id) ? `<p class="mute" style="font-size:13px">${esc(App.expHint(g, c.e, c.id))}</p>` : ''}</div></div>
+  App.modal(`<div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:12px"><div style="width:86px;flex:none">${App.thumb(g, c.id, c.n, '', l.l)}${!isNew && !c.s ? `<button type="button" class="b" id="lnVer" style="width:100%;margin-top:6px;padding:4px;font-size:12px">Changer de version</button>` : ''}${g === 'onepiece' || g === 'pokemon' ? `<button type="button" class="b" id="lnImg" style="width:100%;margin-top:6px;padding:4px;font-size:12px">Changer l’image</button>` : ''}</div><div><h2>${esc(c.n)}</h2><p class="mute">${esc(GAMES[g].name)} · ${esc(App.setOf(g, c.id, c.e))}${c.nr ? ' · ' + esc(c.nr) : ''}</p>${App.expHint(g, c.e, c.id) ? `<p class="mute" style="font-size:13px">${esc(App.expHint(g, c.e, c.id))}</p>` : ''}</div></div>
   <div class="cm" style="margin-bottom:12px"><div><b>${money(pr?.trend)}</b><span>tendance</span></div><div><b>${money(pr?.low)}</b><span>prix bas</span></div><div><b>${money(pr?.avg30)}</b><span>moy. 30 j</span></div>${pr?.trendf ? `<div><b>${money(pr.trendf)}</b><span>foil / reverse</span></div>` : ''}</div>
   <form id="lnF" class="form">
    <label>Quantité<input name="q" type="number" min="1" step="1" value="${l.q}" required></label>
@@ -127,7 +128,7 @@ function lineForm(g, c, l, doc, lid){
    <label class="full">Note<input name="o" value="${esc(l.o || '')}" maxlength="200"></label>
    <div class="row full"><button class="b p">${isNew ? t('Ajouter') : t('Enregistrer')}</button>${isNew ? '' : `<button type="button" class="b d" id="lnDel">${t('Supprimer')}</button>`}<a class="b" href="${App.cmUrl(g, c.id)}" target="_blank" rel="noopener">Voir sur Cardmarket</a></div>
   </form>`);
-  if ($('#lnImg')) $('#lnImg').onclick = () => App.pickImg(c.id);
+  if ($('#lnImg')) $('#lnImg').onclick = () => g === 'pokemon' ? App.pickPk(c.id) : App.pickImg(c.id);
   if ($('#lnVer')) $('#lnVer').onclick = () => versionPicker(g, c, l, lid);
   $('#lnF').onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target); const n = k => { const v = f.get(k); return v === '' || v == null ? null : +v; };

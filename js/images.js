@@ -72,7 +72,7 @@ async function opGuess(c, code){
 const R2 = {
   pokemon: async c => {
     const map = await pkMap();
-    if (map && map[c.id]) return 'https://assets.tcgdex.net/en/' + map[c.id] + '/low.webp';
+    if (map && map[c.id]) return pkUrl(map[c.id]);
     if (map && !App.S.sub.pkFallback) return ''; // carte absente de TCGdex (souvent une édition asiatique)
     const setName = App.expName('pokemon', c.e).replace(/\s*\(.*\)$/, '').replace(/^[A-Z0-9]{2,6} · /, '');
     const set = await pkSet(setName);
@@ -173,6 +173,31 @@ App.pickImg = (id, q='') => {
   document.getElementById('piX').onclick = () => App.close();
   let tm; const qi = document.getElementById('piQ'); qi.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { App.pickImg(id, qi.value); const n = document.getElementById('piQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 300); };
 };
+/* adresse d'image TCGdex : « serie/set/num » (anglais) ou « @ja/serie/set/num » (éditions asiatiques) */
+const pkUrl = v => 'https://assets.tcgdex.net/' + (v[0] === '@' ? v.slice(1) : 'en/' + v) + '/low.webp';
+/* Pokémon : choisir soi-même l'image dans TCGdex (recherche par nom) */
+App.pickPk = async (id, q) => {
+  const c = App.card('pokemon', id); if (!c) return;
+  if (q == null) q = App.baseName(c.n).replace(/\s*\[.*$/, '').replace(/\bGold Star\b/i, 'Star').trim();
+  const cur = S.prof?.imgPick?.['pk' + id];
+  App.modal(`<h2>Changer l’image</h2><p class="mute" style="font-size:14px">${esc(c.n)} · ${esc(App.expName('pokemon', c.e))}</p>
+    <div class="search"><input id="ppQ" value="${esc(q)}" placeholder="Nom de la carte (en anglais)"></div>
+    <div id="ppR" class="cgrid" style="margin-top:12px"><div class="empty" style="grid-column:1/-1">Recherche…</div></div>
+    <div class="row" style="margin-top:12px">${cur ? '<button class="b" id="ppClr">Revenir à l’image automatique</button>' : ''}<button class="b" id="ppX">Fermer</button></div>`);
+  const save = async u => { const ip = {...(S.prof?.imgPick || {})}; if (u) ip['pk' + id] = u; else delete ip['pk' + id];
+    await App.saveProf({imgPick:ip}); App.forgetImg('pokemon', id); App.close(); App.render(); App.toast('Image enregistrée'); };
+  document.getElementById('ppX').onclick = () => App.close();
+  const clr = document.getElementById('ppClr'); if (clr) clr.onclick = () => save(null);
+  const run = async qq => { const box = document.getElementById('ppR'); if (!box) return;
+    let list = [];
+    try { list = await fetch('https://api.tcgdex.net/v2/en/cards?name=' + encodeURIComponent(qq)).then(r => r.ok ? r.json() : []); } catch {}
+    list = (list || []).filter(x => x.image).slice(0, 120);
+    const box2 = document.getElementById('ppR'); if (!box2) return;
+    box2.innerHTML = list.length ? list.map((x, i) => `<button class="ccard" data-i="${i}"><img class="cimg" loading="lazy" referrerpolicy="no-referrer" src="${esc(x.image)}/low.webp" alt=""><b>${esc(x.name)}</b><small class="mute">${esc(x.id)}</small></button>`).join('') : '<div class="empty" style="grid-column:1/-1">Aucune carte trouvée. Essaie le nom anglais seul (ex. « Pikachu »).</div>';
+    box2.querySelectorAll('.ccard').forEach(b => b.onclick = () => save(list[+b.dataset.i].image)); };
+  let tm; const qi = document.getElementById('ppQ'); qi.oninput = () => { clearTimeout(tm); tm = setTimeout(() => run(qi.value.trim()), 350); };
+  run(q);
+};
 let pkMapP = null;
 let pkMapV = null;
 const pkMap = () => pkMapP || (pkMapP = fetch('data/pk_img.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).catch(() => null).then(m => (pkMapV = m)));
@@ -232,13 +257,14 @@ const langUrl = (u, lang) => lang === 'JP' && /\/one-piece\/.*_EN\.webp$/.test(u
 const syncUrl = (g, id) => {
   if (g === 'onepiece') { const p = App.opPick?.(id); if (p) return pickUrl(p); const m = S.cat.onepiece?.opi?.m?.[id] || App.opApprox?.(id); return m ? 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/' + m + '_EN.webp' : null; }
   if (g === 'pokemon' && !pkMapP) pkMap();
-  if (g === 'pokemon' && pkMapV && pkMapV[id]) return 'https://assets.tcgdex.net/en/' + pkMapV[id] + '/low.webp';
+  if (g === 'pokemon') { const pk = S.prof?.imgPick?.['pk' + id]; if (pk) return pk + '/low.webp'; }
+  if (g === 'pokemon' && pkMapV && pkMapV[id]) return pkUrl(pkMapV[id]);
   return null;
 };
 App.thumb = (g, id, name, cls='', lang='') => {
   if (S.prof?.noImg) return '';
   if (!lang && g === 'onepiece') { const c = App.card(g, id); if (c && /non-english|japanese/i.test(App.expName(g, c.e))) lang = 'JP'; } // fiche des éditions asiatiques
-  const u0 = App.imgUrl(g, id) || syncUrl(g, id);
+  const u0 = (g === 'pokemon' && S.prof?.imgPick?.['pk' + id] && syncUrl(g, id)) || App.imgUrl(g, id) || syncUrl(g, id);
   if (u0) { const u = langUrl(u0, lang);
     const alt = altUrl(u); const fb = alt ? `if(!this.dataset.fb){this.dataset.fb=1;this.src='${esc(alt)}';return;}` : '';
     const apx = g === 'onepiece' && App.opIsApprox(id) ? `<i class="apx" title="Image approchée : cette version précise n’a pas d’image connue. Ouvre la carte puis « Changer l’image » pour choisir la bonne.">≈</i>` : '';
