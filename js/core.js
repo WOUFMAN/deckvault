@@ -56,6 +56,11 @@ App.fixLangs = async g => { S._lf = S._lf || {}; if (S._lf[g] || !S.cat[g]) retu
     (docs[l.doc] = docs[l.doc] || []).push([l.lid, al[0]]); });
   for (const d in docs) { const doc = S.coll[d]; const items = {...doc.items}; docs[d].forEach(([lid, lg]) => { items[lid] = {...items[lid], l:lg}; }); S.coll[d] = {...doc, items}; await Store.set(App.uPath(S.me, 'coll/' + d), S.coll[d]); }
   const n = Object.values(docs).flat().length; if (n) { App.toast(n + ' carte(s) exclusive(s) asiatique(s) passée(s) en ' + Object.values(docs)[0][0][1]); App.rerender(); } };
+/* un coffret dont les cartes identifiées sont toutes japonaises est un exclu japonais */
+App.boxIsJP = id => { const cat = S.cat.onepiece; const src = cat?.src?.[id]; if (!src || !App.opPick) return false;
+  cat._boxjp = cat._boxjp || {}; if (src in cat._boxjp) return cat._boxjp[src];
+  let jp = 0, en = 0; for (const [k, v] of Object.entries(cat.src)) { if (v !== src) continue; const p = App.opPick(+k); if (p) p.jp ? jp++ : en++; }
+  return cat._boxjp[src] = jp > 0 && en === 0; };
 App.langOpts = (cur, list=App.LANGS) => list.map(x => `<option value="${x}" ${cur === x ? 'selected' : ''}>${x} · ${App.LANG_N[x] || x}</option>`).join('');
 /* langues dans lesquelles une carte existe, d'après son extension Cardmarket */
 App.langsFor = (g, c) => {
@@ -64,6 +69,7 @@ App.langsFor = (g, c) => {
   if (/chinese|simplified/i.test(n)) return ['ZH', 'TW'];
   if (/korean/i.test(n)) return ['KO'];
   if (/non-english|japanese|japan/i.test(n)) return g === 'onepiece' ? ['JP', 'ZH', 'TW', 'KO'] : ['JP'];
+  if (g === 'onepiece' && c && App.boxIsJP(c.id)) return ['JP', 'ZH', 'TW', 'KO']; // coffret exclusif japonais (Base Shop…)
   if (g === 'onepiece') return ['EN', 'FR'];
   if (g === 'pokemon') return ['FR', 'EN', 'DE', 'IT', 'ES', 'PT'];
   if (g === 'lorcana') return ['FR', 'EN', 'DE', 'IT', 'JP', 'ZH'];
@@ -285,7 +291,7 @@ App.artistOf = (g, id) => S.cat[g]?.art?.[id] || (g === 'pokemon' ? S.pkArt?.[id
 App.loadHue = () => { if (S.hue || App._hueP) return; App._hueP = fetch('data/hue.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => { S.hue = j; App.render(); }); };
 App.loadArt = g => { if (g !== 'pokemon' || S.pkArt || App._pkArtP) return; App._pkArtP = fetch('data/pk_art.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => { S.pkArt = j; App.render(); }); };
 /* provenance précise d'une carte (coffret, starter, lot promo…) si connue, sinon son extension */
-App.setOf = (g, id, e) => (g === 'onepiece' && App.opPick?.(id)?.label) || S.cat[g]?.src?.[id] || App.expName(g, e ?? App.card(g, id)?.e);
+App.setOf = (g, id, e) => S.cat[g]?.src?.[id] || (g === 'onepiece' && App.opPick?.(id)?.label) || App.expName(g, e ?? App.card(g, id)?.e);
 App.search = (g, q, opt={}) => {
   const cat = S.cat[g]; if (!cat) return [];
   const words = norm(q).split(' ').filter(Boolean); if (!words.length) return [];
