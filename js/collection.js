@@ -18,7 +18,7 @@ App.views.collection = () => {
   const ok = need(g); if (ok && !S._lf?.[g]) setTimeout(() => App.fixLangs(g), 0);
   const v = ok ? App.collValue(g) : 0, cost = ok ? App.collCost(g) : 0;
   const lines = App.lines(g);
-  const head = `<div class="hero"><small>${esc(GAMES[g].name)} · ${sum(lines.filter(l => !l.s).map(l => l.q || 0))} cartes · ${sum(lines.filter(l => l.s).map(l => l.q || 0))} scellés</small><div class="big">${ok ? money(v) : '…'}</div>${cost ? `<div class="chg">Payé ${money(cost)} · plus-value ${money(v - cost, {sign:true})}</div>` : ''}</div>
+  const head = `${App.pageHero({kick:`${esc(GAMES[g].name)} · ${sum(lines.filter(l => !l.s).map(l => l.q || 0))} cartes · ${sum(lines.filter(l => l.s).map(l => l.q || 0))} scellés`, big:ok ? money(v) : '…', sub:cost ? `Payé ${money(cost)} · plus-value ${money(v - cost, {sign:true})}` : '', art:ok ? App.topArt(lines) : []})}
   <div class="tabs">${gtabs}</div><div class="tabs">${sub}</div>`;
   if (!ok) return head + loadingBox(g);
   const body = {cards:viewCards, sealed:viewCards, sets:viewSets, wish:viewWish, trade:viewTrade, alerts:viewAlerts, binders:App.viewBinders}[tab](g);

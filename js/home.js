@@ -76,13 +76,28 @@ App.act.seenAlert = async el => { const items = {...(S.alerts.items || {})}; if 
 /* ---------- vue Accueil ---------- */
 S.sub.homeP = S.sub.homeP || 30;
 /* vitrine : les cartes les plus précieuses de la collection, en éventail */
+App.topCards = (lines, n) => { const seen = new Set(); return lines.filter(l => !l.s && S.cat[l.g]).map(l => ({l, u:App.unit(l.g, l) || 0})).sort((a, b) => b.u - a.u)
+    .filter(x => { const k = x.l.g + x.l.p; if (seen.has(k) || !x.u) return false; seen.add(k); return true; }).slice(0, n); };
+/* bandeau de page : titre, chiffre clé, éventail de cartes à droite */
+App.pageHero = ({kick = '', big = '', sub = '', art = [], btn = '', cls = ''}) => {
+  const imgs = S.prof?.noImg ? [] : art.filter(Boolean).slice(0, 3);
+  return `<div class="hero ph2 ${cls}">${imgs.length ? `<div class="hart" aria-hidden="true">${imgs.map((a, i) => `<span style="--k:${i - (imgs.length - 1) / 2}">${App.thumb(a[0], a[1], a[2] || '', '', a[3] || '')}</span>`).join('')}</div>` : ''}
+  <div class="hin">${kick ? `<small>${kick}</small>` : ''}<div class="big">${big}</div>${sub ? `<div class="chg">${sub}</div>` : ''}${btn ? `<div class="row" style="margin-top:12px">${btn}</div>` : ''}</div></div>`;
+};
+App.topArt = (lines, n = 3) => App.topCards(lines, n).map(x => [x.l.g, x.l.p, x.l.n, x.l.l]);
 function vitrine(lines){
   if (S.prof?.noImg) return '';
-  const seen = new Set(); const top = lines.filter(l => !l.s && S.cat[l.g]).map(l => ({l, u:App.unit(l.g, l) || 0})).sort((a, b) => b.u - a.u)
-    .filter(x => { const k = x.l.g + x.l.p; if (seen.has(k) || !x.u) return false; seen.add(k); return true; }).slice(0, 10);
+  const top = App.topCards(lines, 10);
   if (top.length < 3) return '';
   return `<div class="sec"><h2>Ta vitrine</h2><small class="mute">tes cartes les plus précieuses</small></div>
   <div class="vitrine">${top.map((x, i) => { const c = App.card(x.l.g, x.l.p); return `<button class="vc" style="--i:${i}" data-act="cardInfo" data-g="${x.l.g}" data-p="${x.l.p}" title="${esc(c?.n || x.l.n)}">${App.thumb(x.l.g, x.l.p, c?.n || x.l.n, '', x.l.l)}<span class="holo"></span><span class="vv">${money(x.u, {round:x.u >= 100})}</span></button>`; }).join('')}</div>`;
+}
+/* extensions qui pèsent le plus dans la collection */
+function topSets(lines){
+  const by = {}; for (const l of lines) { if (l.s || !S.cat[l.g]) continue; const c = App.card(l.g, l.p); if (!c) continue; const k = l.g + '|' + c.e; const v = App.lineVal(l) || 0; by[k] = by[k] || {g:l.g, e:c.e, v:0, n:0, best:null}; by[k].v += v; by[k].n += l.q || 0; if (!by[k].best || v > by[k].bv) { by[k].best = l; by[k].bv = v; } }
+  const top = Object.values(by).filter(x => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 5); if (top.length < 2) return '';
+  const mx = top[0].v;
+  return `<div class="sec"><h2>Extensions phares</h2><small class="mute">là où dort ta valeur</small></div><div class="sets5">${top.map(x => `<button class="setr" data-act="cardInfo" data-g="${x.g}" data-p="${x.best.p}">${App.thumb(x.g, x.best.p, x.best.n, 'sm', x.best.l)}<span class="t"><b>${esc(App.expName(x.g, x.e))}</b><small>${x.n} carte${x.n > 1 ? 's' : ''}</small><span class="bar"><i style="width:${x.v / mx * 100}%"></i></span></span><span class="v">${money(x.v, {round:x.v >= 100})}</span></button>`).join('')}</div>`;
 }
 App.views.accueil = () => {
   const p = S.prof || {};
@@ -113,8 +128,9 @@ App.views.accueil = () => {
   <div class="sec"><h2>${t('Évolution')}</h2><div class="seg">${[[7,'7 j'],[30,'1 mois'],[365,'1 an'],[0,'Tout']].map(([d, l]) => `<button class="${P === d ? 'on' : ''}" data-act="homeP" data-d="${d}">${l}</button>`).join('')}</div></div>
   <svg id="valChart" class="chart" role="img" aria-label="Évolution de la valeur"></svg>
   ${per.length ? `<div class="sec"><h2>Par jeu</h2></div><div class="list">${per.map(x => `<a class="li" href="#collection" data-act="pickGame" data-g="${x.g}" style="text-decoration:none">${App.gdot(x.g)}<span class="t"><b>${esc(GAMES[x.g].name)}</b><span class="bar" style="margin-top:6px"><i style="width:${x.v / mx * 100}%;background:${GAMES[x.g].c}"></i></span></span><span class="v">${money(x.v)}</span></a>`).join('')}</div>` : `<div class="empty" style="margin-top:16px">Ta collection est vide. <a href="#collection">Ajoute tes premières cartes</a>.</div>`}
-  <div class="g2" style="margin-top:8px"><div><div class="sec"><h3>${t('Plus grosses hausses')}</h3></div><div class="list">${ups.map(mvRow).join('') || '<div class="empty">Aucune hausse aujourd’hui</div>'}</div></div>
-  <div><div class="sec"><h3>${t('Plus grosses baisses')}</h3></div><div class="list">${dns.map(mvRow).join('') || '<div class="empty">Aucune baisse aujourd’hui</div>'}</div></div></div>
+  ${ups.length || dns.length ? `<div class="g2" style="margin-top:8px"><div><div class="sec"><h3>${t('Plus grosses hausses')}</h3></div><div class="list">${ups.map(mvRow).join('') || '<div class="empty">Aucune hausse aujourd’hui</div>'}</div></div>
+  <div><div class="sec"><h3>${t('Plus grosses baisses')}</h3></div><div class="list">${dns.map(mvRow).join('') || '<div class="empty">Aucune baisse aujourd’hui</div>'}</div></div></div>` : `<div class="calm">📈 Aucune variation de prix notable sur tes cartes depuis la dernière mise à jour.</div>`}
+  ${topSets(lines)}
   <div class="sec"><h2>Mes tournois</h2><a class="b s" href="#stats">${t('Stats')}</a></div>
   ${st && st.m ? `<div class="kpis"><div class="kpi"><b>${st.wr} %</b><span>winrate (${st.w}V ${st.l}D ${st.d}N)</span></div><div class="kpi"><b>${st.tours}</b><span>tournois joués</span></div><div class="kpi"><b>${st.tops}</b><span>podiums</span></div><div class="kpi"><b>${money(st.net, {sign:true, round:true})}</b><span>bilan lots − inscriptions</span></div></div>` : ''}
   <div class="list" style="margin-top:8px">${lastT.map(App.tourRow || (() => '')).join('') || `<div class="empty">Aucun tournoi noté. <a href="#tournois">Ajoute ton prochain tournoi</a>.</div>`}</div>

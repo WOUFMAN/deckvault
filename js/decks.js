@@ -47,11 +47,14 @@ App.views.decks = () => {
   let ds = Object.values(S.decks).filter(d => !g || d.g === g).sort((a, b) => (b.upd || '').localeCompare(a.upd || ''));
   ds.forEach(d => App.need(d.g));
   const st = App.tourStats ? App.tourStats(Object.values(S.tours), {}) : null;
-  return `<div class="sec" style="margin-top:4px"><h1>${t('Decks')}</h1><button class="b p" data-act="newDeck">+ ${t('Nouveau deck')}</button></div>
+  const all = Object.values(S.decks); const leadOf = d => (d.cards || []).find(c => ['leader','commander'].includes(c.z)) || (d.cards || [])[0];
+  const art = ds.map(d => { const c = leadOf(d); return c && [d.g, c.p, c.n]; }).filter(Boolean);
+  return `${App.pageHero({kick:t('Decks'), big:`${all.length} deck${all.length > 1 ? 's' : ''}`, sub:st?.m ? `${st.wr} % de victoires sur ${st.m} matchs` : 'Construis, importe, exporte vers OPTCGSim', art, btn:`<button class="b gl" data-act="newDeck">+ ${t('Nouveau deck')}</button>`})}
   <div class="tabs"><button class="tab ${!g ? 'on' : ''}" data-act="dGame" data-g="">${t('Tous les jeux')}</button>${gl.map(k => `<button class="tab ${k === g ? 'on' : ''}" data-act="dGame" data-g="${k}">${esc(GAMES[k].name)}</button>`).join('')}</div>
   <div class="grid">${ds.map(d => { const ok = S.cat[d.g]; const v = ok ? App.validate(d) : []; const nd = ok ? App.deckNeeds(d) : null; const ds2 = st?.byDeck?.[d.id];
     const lead = (d.cards || []).find(c => ['leader','commander'].includes(c.z));
-    return `<a class="card" href="#deck-${esc(d.id)}" style="text-decoration:none;display:grid;gap:6px;border-left:6px solid ${GAMES[d.g].c}"><div class="row sp"><b style="font-size:18px">${esc(d.name)}</b><span class="chip">${esc(GAMES[d.g].short)} · ${esc(d.fmt || '')}</span></div>
+    const la = lead || (d.cards || [])[0];
+    return `<a class="card dk" href="#deck-${esc(d.id)}" style="--gc:${GAMES[d.g].c}">${la && !S.prof?.noImg ? `<span class="dkart" aria-hidden="true">${App.thumb(d.g, la.p, la.n)}</span>` : ''}<div class="row sp"><b style="font-size:18px">${esc(d.name)}</b><span class="chip">${esc(GAMES[d.g].short)} · ${esc(d.fmt || '')}</span></div>
     ${lead ? `<small>${esc(App.ZONES[lead.z])} : ${esc(App.baseName(lead.n))}</small>` : ''}
     <small>${count(d)} cartes · ${ok ? (v.length ? `<span class="L">${v.length} problème(s)</span>` : '<span class="W">valide</span>') : '…'}${ds2 ? ` · ${ds2.wr} % de victoires (${ds2.m} matchs)` : ''}</small>
     ${nd ? `<div class="bar"><i style="width:${nd.pct}%"></i></div><small>${nd.pct} % possédé${nd.cost ? ` · ${money(nd.cost)} pour compléter` : ''}</small>` : ''}</a>`; }).join('') || '<div class="empty">Aucun deck. Crée ton premier deck ou importe une decklist.</div>'}</div>`;

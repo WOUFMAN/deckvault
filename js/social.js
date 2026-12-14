@@ -46,7 +46,8 @@ App.views.social = () => {
   if (tab === 'lb') { body = `<div class="seg" style="margin-bottom:10px">${[['wr','Winrate'],['tours','Tournois'],['wins','Tournois gagnés'],['val','Collection'],['ach','Succès']].map(([k, l]) => `<button class="${S.sub.lb === k ? 'on' : ''}" data-act="lbM" data-m="${k}">${l}</button>`).join('')}</div><div id="lbL" class="list"><div class="empty">Chargement…</div></div>`;
     App.onDraw(async () => { await App.loadFans(); const ids = [S.me, ...App.friendIds()]; const ps = await Promise.all(ids.map(id => id === S.me ? {...S.prof, id} : Store.get(App.uPath(id)).then(x => x && {...x, id})));
       const el = $('#lbL'); if (el) el.innerHTML = leaderboard(ps.filter(Boolean), S.sub.lb); }); }
-  return `<h1>${t('Social')}</h1><div class="tabs">${tabs}</div>${body}`;
+  const nf = App.friendIds ? App.friendIds().length : 0;
+  return `${App.pageHero({kick:t('Social'), big:esc(p.pseudo || 'Moi'), sub:`${nf} ami${nf > 1 ? 's' : ''} · code ${esc(p.code || '…')}`, art:App.topArt(App.lines()), cls:'soc'})}<div class="tabs">${tabs}</div>${body}`;
 };
 App.act.soTab = el => { S.sub.so = el.dataset.t; App.render(); };
 App.act.lbM = el => { S.sub.lb = el.dataset.m; App.render(); };

@@ -46,7 +46,8 @@ App.views.tournois = () => {
   const all = Object.values(S.tours).filter(x => !g || x.g === g).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   const real = all.filter(x => x.type !== 'Playtest'), pt = all.filter(x => x.type === 'Playtest');
   const st = App.tourStats(all, {});
-  return `<div class="sec" style="margin-top:4px"><h1>${t('Tournois')}</h1><button class="b p" data-act="newTour">+ ${t('Nouveau tournoi')}</button></div>
+  const seenL = new Set(); const art = real.map(myLeader).filter(c => c && !seenL.has(c.id) && seenL.add(c.id)).map(c => ['onepiece', c.id, c.n]);
+  return `${App.pageHero({kick:t('Tournois'), big:st.m ? `${st.wr} %` : real.length ? `${real.length} tournoi${real.length > 1 ? 's' : ''}` : 'Journal', sub:st.m ? `de victoires · ${st.tours} tournois · ${st.firsts} gagné${st.firsts > 1 ? 's' : ''}` : 'Note tes rondes, tes leaders et tes lots', art, btn:`<button class="b gl" data-act="newTour">+ ${t('Nouveau tournoi')}</button>`})}
   <div class="tabs"><a class="tab on" href="#tournois">Journal</a><a class="tab" href="#stats">${t('Stats')} et matchups</a></div>
   <div class="tabs"><button class="tab ${!g ? 'on' : ''}" data-act="tGame" data-g="">${t('Tous les jeux')}</button>${gl.map(k => `<button class="tab ${k === g ? 'on' : ''}" data-act="tGame" data-g="${k}">${esc(GAMES[k].name)}</button>`).join('')}</div>
   ${st.m ? `<div class="kpis" style="margin-bottom:12px"><div class="kpi"><b>${st.wr} %</b><span>${st.w}V · ${st.l}D · ${st.d}N</span></div><div class="kpi"><b>${st.tours}</b><span>tournois</span></div><div class="kpi"><b>${st.firsts}</b><span>victoires de tournoi</span></div><div class="kpi"><b>${money(st.net, {sign:true, round:true})}</b><span>lots − inscriptions</span></div></div>` : ''}
