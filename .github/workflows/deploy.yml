@@ -50,18 +50,6 @@ jobs:
         with:
           path: _site
 
-      # GitHub met en pause les tâches planifiées d'un projet sans activité depuis 60 jours :
-      # un commit vide tous les ~50 jours garde la mise à jour quotidienne active.
-      - name: Garder la tâche planifiée active
-        if: github.event_name == 'schedule'
-        run: |
-          last=$(git log -1 --format=%ct)
-          if [ $(( $(date +%s) - last )) -gt 4320000 ]; then
-            git config user.name "deckvault-bot"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit --allow-empty -m "Maintien de la mise à jour quotidienne"
-            git push
-          fi
 
   deploy:
     needs: build
@@ -72,3 +60,38 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # Signe de vie, indépendant de la mise à jour : tourne même si une source de données plante.
+  keepalive:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # Supabase (offre gratuite) met en pause une base sans activité pendant 7 jours : une petite lecture par jour suffit.
+      - name: Garder la base Supabase éveillée
+        continue-on-error: true
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_PUBLISHABLE_KEY" ]; then
+            curl -sS -o /dev/null -w "Supabase : HTTP %{http_code}\n" "${SUPABASE_URL%/}/rest/v1/docs?select=path&limit=1" \
+              -H "apikey: $SUPABASE_PUBLISHABLE_KEY" -H "Authorization: Bearer $SUPABASE_PUBLISHABLE_KEY"
+          fi
+
+      # GitHub désactive les tâches planifiées d'un dépôt public sans activité depuis 60 jours :
+      # un commit vide tous les ~40 jours garde la mise à jour quotidienne active.
+      - name: Garder la tâche planifiée active
+        run: |
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt 3456000 ]; then
+            git config user.name "deckvault-bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "Maintien de la mise à jour automatique"
+            git push
+          else
+            echo "Dernière activité il y a moins de 40 jours : rien à faire."
+          fi
