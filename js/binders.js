@@ -83,6 +83,7 @@ const planItems = (g, b0, set) => {
   if (b.src === 'binder') L = L.filter(l => l.bd === b.id);
   else if (b.src === 'unsorted') L = L.filter(l => !l.bd || !bs.some(x => x.id === l.bd) || l.bd === b.id);
   else if (b.src === 'set') L = L.filter(l => String(l.e) === String(set));
+  if (b.ex && b.ex.length) { const ex = new Set(b.ex); L = L.filter(l => !ex.has(l.doc + '|' + l.lid)); } // cartes retirées à la main
   const units = []; const dups = [];
   for (const l of L) { const c = App.card(g, l.p) || {id:l.p, n:l.n, e:l.e, nr:''}; const u = App.unit(g, l) || 0;
     for (let i = 0; i < (l.q || 0); i++) (b.dupApart && i > 0 ? dups : units).push({c, l, u}); }
@@ -197,8 +198,8 @@ function planner(g, id){
   const imgOn = !S.prof?.noImg && App.IMG_GAMES.includes(g) && S.sub.bimg !== false;
   const selk = S.sub.bsel;
   const mpk = (x, i, f) => !x ? `<button class="pk empty-pk mpk${selk ? ' tgt' : ''}" data-act="bPk" data-f="${f}" data-s="${i}" aria-label="case ${i + 1} vide">${selk ? '' : ''}</button>`
-    : `<button class="pk ${imgOn ? 'wimg' : ''} mpk${selk === f + '.' + i ? ' sel' : ''}" draggable="true" data-act="bPk" data-f="${f}" data-s="${i}" title="${esc(x.c.n)}"><small>${i + 1}</small>${x.q > 1 ? `<em class="pkq">×${x.q}</em>` : ''}${imgOn ? App.thumb(g, x.c.id, x.c.n, '', x.l.l) : `<b>${esc(App.baseName(x.c.n).slice(0, 34))}</b><span>${esc(x.c.nr || '')} ${x.l?.l || ''}${x.kinds > 1 ? ` · +${x.kinds - 1} autre(s)` : ''}</span>`}</button>`;
-  const pocket = (x, i, fi) => !x ? `<div class="pk empty-pk" aria-label="case ${i + 1} vide"></div>` : imgOn
+    : `<button class="pk ${imgOn ? 'wimg' : ''} mpk${selk === f + '.' + i ? ' sel' : ''}" data-act="bPk" data-f="${f}" data-s="${i}" title="${esc(x.c.n)}"><small>${i + 1}</small>${x.q > 1 ? `<em class="pkq">×${x.q}</em>` : ''}${imgOn ? App.thumb(g, x.c.id, x.c.n, '', x.l.l) : `<b>${esc(App.baseName(x.c.n).slice(0, 34))}</b><span>${esc(x.c.nr || '')} ${x.l?.l || ''}${x.kinds > 1 ? ` · +${x.kinds - 1} autre(s)` : ''}</span>`}</button>`;
+  const pocket = (x, i, fi) => !x ? `<div class="pk empty-pk" data-f="${fi}" data-s="${i}" aria-label="case ${i + 1} vide"></div>` : imgOn
     ? `<button class="pk wimg ${x.miss ? 'miss' : ''}" data-act="${x.miss ? 'cardInfo' : 'bPkMenu'}" data-g="${g}" data-p="${x.c.id}" data-f="${fi}" data-s="${i}" title="${esc(x.c.n)}${x.miss ? ' (manquante)' : ''}"><small>${i + 1}</small>${App.thumb(g, x.c.id, x.c.n, '', x.l?.l)}</button>`
     : x.miss
     ? `<div class="pk miss"><small>${i + 1}</small><b>${esc(App.baseName(x.c.n).slice(0, 34))}</b><span>${esc(x.c.nr || numKey(x.c)[0] + (numKey(x.c)[1] < 1e6 ? numKey(x.c)[1] : ''))} · manquante</span></div>`
@@ -220,50 +221,111 @@ function planner(g, id){
   </div>
   ${man ? editHead(g, b, edit) : ''}${edit ? '' : `<div class="kpis"><div class="kpi"><b>${cards}</b><span>cartes à placer${miss ? ` + ${miss} cases réservées` : ''}</span></div><div class="kpi"><b>${faces.length}</b><span>faces utilisées</span></div><div class="kpi"><b class="${needSheets > (b.sheets || 20) ? 'L' : 'W'}">${needSheets}/${b.sheets || 20}</b><span>feuilles nécessaires</span></div></div>
   ${needSheets > (b.sheets || 20) ? `<div class="note" style="margin-top:10px;border-color:var(--loss)">Ton classeur est trop petit : il te manque ${needSheets - (b.sheets || 20)} feuille(s). Passe en ${(b.fmt || 9) < 12 ? '12' : '16'} cases par page ou prends un 2e classeur.</div>` : `<div class="note" style="margin-top:10px">${tips(b, faces.length, capFaces)}</div>`}`}
-  <div class="row" style="margin:12px 0">${edit ? '' : `<button class="b ${custom ? '' : 'p'}" data-act="bCustom">${custom ? 'Modifier ma disposition' : 'Déplacer des cartes à la main'}</button>`}${custom && !edit ? '<button class="b" data-act="bAuto">Revenir au rangement automatique</button>' : ''}${b.src !== 'binder' && !man ? `<button class="b p" data-act="bAssign">Ranger ces cartes dans « ${esc(b.name)} »</button>` : ''}<button class="b" data-act="bPdf">Exporter le plan en PDF</button>${App.IMG_GAMES.includes(g) && !S.prof?.noImg ? `<button class="b" data-act="bImg">${S.sub.bimg === false ? 'Afficher les images' : 'Afficher les noms'}</button>` : ''}<button class="b" data-act="bEdit">Renommer</button><button class="b d" data-act="bDel">${t('Supprimer')}</button></div>
+  ${edit ? '' : `<p class="mute bhint">✋ Glisse une carte vers une autre case pour la déplacer (sur téléphone : appui long puis glisse). Touche une carte pour l’empiler avec ses doublons ou la retirer du classeur.</p>`}
+  <div class="row" style="margin:12px 0">${edit ? '' : `<button class="b ${custom ? '' : 'p'}" data-act="bCustom">${custom ? 'Modifier ma disposition' : 'Déplacer des cartes à la main'}</button><button class="b" data-act="bStackAll">Empiler tous les doublons</button>`}${custom && !edit ? '<button class="b" data-act="bAuto">Revenir au rangement automatique</button>' : ''}${b.src !== 'binder' && !man ? `<button class="b p" data-act="bAssign">Ranger ces cartes dans « ${esc(b.name)} »</button>` : ''}<button class="b" data-act="bPdf">Exporter le plan en PDF</button>${App.IMG_GAMES.includes(g) && !S.prof?.noImg ? `<button class="b" data-act="bImg">${S.sub.bimg === false ? 'Afficher les images' : 'Afficher les noms'}</button>` : ''}<button class="b" data-act="bEdit">Renommer</button><button class="b d" data-act="bDel">${t('Supprimer')}</button></div>
   <div class="pages">${faces.map((f, i) => `<section class="face"><h4><span>${faceName(b, i)}</span>${edit ? `<span class="pgmv"><button class="lnk" data-act="bPgMv" data-f="${i}" data-d="-1" ${i ? '' : 'disabled'} title="Reculer la page">◀</button><select data-chg="bPgTo" data-f="${i}" title="Déplacer la page">${faces.map((_, k) => `<option value="${k}" ${k === i ? 'selected' : ''}>${k === i ? 'Déplacer…' : '→ ' + faceName(b, k)}</option>`).join('')}</select><button class="lnk" data-act="bPgMv" data-f="${i}" data-d="1" ${i < faces.length - 1 ? '' : 'disabled'} title="Avancer la page">▶</button></span>` : `<span class="mute">${esc(f.label || '')}</span>`}</h4><div class="pkg" style="--c:${cols}">${Array.from({length:b.fmt || 9}, (_, j) => edit ? mpk(f.slots[j], j, i) : man && f.slots[j] && f.slots[j].q > 1 ? pocket(f.slots[j], j, i).replace('</small>', `</small><em class="pkq">×${f.slots[j].q}</em>`) : pocket(f.slots[j], j, i)).join('')}</div></section>`).join('') || '<div class="empty">Aucune carte à ranger avec ces réglages.</div>'}</div>`;
 }
 const editHead = (g, b, edit) => {
   if (!edit) return `<div class="note" style="margin-top:10px">Disposition personnalisée enregistrée. Les nouvelles cartes de ce classeur se placent à la suite. ${S.sub.ball ? '' : 'Pages vides masquées.'} <button class="lnk" data-act="bAll">${S.sub.ball ? 'Masquer les pages vides' : 'Afficher toutes les pages'}</button></div>`;
-  const m = S.sub.bmode || 'swap';
-  return `<div class="note bedit" style="margin-top:10px"><b>Mode déplacement.</b> Fais glisser une carte sur une autre case avec la souris, ou touche une carte puis la case où la mettre. Les flèches ◀ ▶ et le menu en haut de chaque page déplacent la page entière.
-  <div class="seg" style="margin:8px 0">${[['swap','Échanger / déplacer'],['stack','Empiler dans la case'],['detail','Détail d’une case']].map(([k, l]) => `<button class="${m === k ? 'on' : ''}" data-act="bMode" data-m="${k}">${l}</button>`).join('')}</div>
-  <div class="row"><button class="b p" data-act="bSave">Enregistrer la disposition</button><button class="b" data-act="bCancel">Annuler</button><button class="lnk" data-act="bAll">${S.sub.ball ? 'Masquer les pages vides' : 'Afficher toutes les pages'}</button></div></div>`;
+  const m = S.sub.bmode || 'insert'; const nrm = (S.sub.brm || []).length;
+  const help = {insert:'Glisse une carte (ou touche-la puis touche une case) : elle s’insère à cet endroit et les suivantes se décalent, comme dans un vrai classeur.', swap:'Glisse une carte sur une autre : les deux échangent leur place. Sur une case vide, la carte s’y déplace.', stack:'Glisse une carte sur une autre : elle s’empile dans la même case.', remove:'Touche une carte pour la retirer du classeur (elle reste dans ta collection).', detail:'Touche une case pour voir et régler son contenu.'}[m];
+  return `<div class="note bedit"><div class="row sp" style="gap:6px"><b>Mode déplacement</b><span class="row" style="gap:6px"><button class="b s" data-act="bUndo" ${(S.sub.bhist || []).length ? '' : 'disabled'} title="Annuler la dernière action">↶ Annuler</button><button class="b s p" data-act="bSave">Enregistrer</button><button class="b s" data-act="bCancel">Quitter</button></span></div>
+  <div class="seg" style="margin:8px 0">${[['insert','Insérer'],['swap','Échanger'],['stack','Empiler'],['remove','Retirer'],['detail','Détail']].map(([k, l]) => `<button class="${m === k ? 'on' : ''}" data-act="bMode" data-m="${k}">${l}</button>`).join('')}</div>
+  <small class="mute">${help} Les flèches ◀ ▶ en haut de chaque page déplacent la page entière.</small>
+  <div class="row" style="margin-top:8px;gap:6px"><button class="b s" data-act="bStackAll">Empiler tous les doublons</button><button class="lnk" data-act="bAll">${S.sub.ball ? 'Masquer les pages vides' : 'Afficher toutes les pages'}</button>${nrm ? `<span class="mute">${nrm} carte(s) retirée(s) à l’enregistrement</span>` : ''}</div>
+  <div class="bdrop" data-drop="rm">🗑 Glisse une carte ici pour la retirer du classeur</div></div>`;
 };
 App.act.bAll = () => { S.sub.ball = !S.sub.ball; App.render(); };
 App.act.bMode = el => { S.sub.bmode = el.dataset.m; S.sub.bsel = null; App.render(); };
+/* historique pour « Annuler » */
+const snap = () => { const h = S.sub.bhist = S.sub.bhist || []; h.push(JSON.stringify({d:S.sub.bdraft, r:S.sub.brm || []})); if (h.length > 40) h.shift(); };
+App.act.bUndo = () => { const h = S.sub.bhist || []; const x = h.pop(); if (!x) return; const o = JSON.parse(x); S.sub.bdraft = o.d; S.sub.brm = o.r; S.sub.bsel = null; App.render(); };
+/* retirer du classeur toutes les cartes d'une case (la ligne de collection entière) */
+const rmKey = (D, k) => { const es = D[k] || []; if (!es.length) return []; const ids = new Set(es.map(e => e[0] + '|' + e[1]));
+  Object.keys(D).forEach(kk => { const left = D[kk].filter(e => !ids.has(e[0] + '|' + e[1])); if (left.length) D[kk] = left; else delete D[kk]; });
+  return [...ids]; };
+/* enregistre le retrait : la carte n'appartient plus au classeur et n'y revient pas automatiquement */
+const persistRm = async (b, ids) => { if (!ids.length) return;
+  const docs = {}; ids.forEach(x => { const [d, lid] = x.split('|'); const it = S.coll[d]?.items?.[lid]; if (it && it.bd === b.id) (docs[d] = docs[d] || []).push(lid); });
+  for (const d in docs) { const doc = S.coll[d]; const items = {...doc.items}; docs[d].forEach(lid => { const it = {...items[lid]}; delete it.bd; items[lid] = it; }); S.coll[d] = {...doc, items}; await App.Store.set(App.uPath(S.me, 'coll/' + d), S.coll[d]); }
+  return (b.src && b.src !== 'binder') ? [...new Set([...(b.ex || []), ...ids])] : (b.ex || []); };
+/* empiler tous les doublons : chaque carte rejoint sa première case */
+const stackAll = (D, P) => { let n = 0;
+  for (let guard = 0; guard < 2000; guard++) { const first = {}; let hit = null;
+    const keys = Object.keys(D).sort((a, c) => posOf(a, P) - posOf(c, P));
+    for (const k of keys) for (const e of D[k]) { const l = lineOf(e[0], e[1]); if (!l) continue; if (first[l.p] == null) first[l.p] = k; else if (first[l.p] !== k) { hit = first[l.p]; break; } if (hit) break; }
+    if (!hit) break; const di = dupInfo(D, hit, P); if (!di.avail) break; stackInto(D, hit, di.have + di.avail, P); n += di.avail; }
+  return n; };
+App.act.bStackAll = async () => { const g = S.sub.cg; const b = curB(); if (!b) return; const P = b.fmt || 9;
+  if (S.sub.bedit === b.id && S.sub.bdraft) { snap(); const n = stackAll(S.sub.bdraft, P); if (!n) { S.sub.bhist.pop(); return App.toast('Aucun doublon à empiler'); } App.render(); return App.toast(n + ' doublon(s) empilé(s) — pense à enregistrer'); }
+  const D = isCustom(b) ? fullPk(g, b, bSetOf(g)) : autoPk(g, b, bSetOf(g)); const n = stackAll(D, P);
+  if (!n) return App.toast('Aucun doublon à empiler');
+  if (!await App.confirm(`Empiler ${n} doublon(s) dans la case de leur premier exemplaire ? Les cases libérées seront resserrées et la disposition deviendra personnalisée.`, 'Empiler')) return;
+  S.sub.bdraft = D; S.sub.bedit = b.id; await App.act.bSave(); App.toast(n + ' doublon(s) empilé(s)'); };
 const curB = () => (S.prof?.binders || []).find(x => x.id === S.sub.bid);
 const bSetOf = g => S.sub.bset || S.cat[g].expOrder.find(e => App.lines(g).some(l => String(l.e) === e)) || S.cat[g].expOrder[0];
-App.act.bCustom = () => { const g = S.sub.cg; const b0 = curB(); const b = b0.sort === 'manual' ? {...b0, sort:'set'} : b0;
-  S.sub.bdraft = isCustom(b0) ? fullPk(g, b, bSetOf(g)) : autoPk(g, b, bSetOf(g)); S.sub.bedit = b0.id; S.sub.bsel = null; S.sub.bmode = S.sub.bmode || 'swap'; App.render(); };
-App.act.bCancel = () => { S.sub.bedit = null; S.sub.bdraft = null; S.sub.bsel = null; App.render(); };
+const startEdit = () => { const g = S.sub.cg; const b0 = curB(); const b = b0.sort === 'manual' ? {...b0, sort:'set'} : b0;
+  S.sub.bdraft = isCustom(b0) ? fullPk(g, b, bSetOf(g)) : autoPk(g, b, bSetOf(g)); S.sub.bedit = b0.id; S.sub.bsel = null; S.sub.bhist = []; S.sub.brm = []; S.sub.bmode = S.sub.bmode || 'insert'; };
+App.act.bCustom = () => { startEdit(); App.render(); };
+App.act.bCancel = async () => { if ((S.sub.bhist || []).length && !await App.confirm('Quitter sans enregistrer tes changements ?', 'Quitter')) return; S.sub.bedit = null; S.sub.bdraft = null; S.sub.bsel = null; S.sub.bhist = []; S.sub.brm = []; App.render(); };
 App.act.bAuto = async () => { if (!await App.confirm('Revenir au rangement automatique ? Ta disposition personnalisée sera effacée.', 'Revenir')) return;
   const bs = (S.prof?.binders || []).map(x => x.id === S.sub.bid ? {...x, custom:false, pk:null, sort:x.sort === 'manual' ? 'set' : x.sort} : x); await App.saveProf({binders:bs}); App.render(); };
 App.act.bSave = async () => { const g = S.sub.cg; const pk = {}; Object.entries(S.sub.bdraft || {}).forEach(([k, es]) => { if (es && es.length) pk[k] = es; });
-  const bs = (S.prof?.binders || []).map(x => x.id === S.sub.bid ? {...x, pk, custom:true, sort:x.sort === 'manual' ? 'set' : x.sort} : x); await App.saveProf({binders:bs});
+  const b0 = curB(); const ex = await persistRm(b0, S.sub.brm || []) || b0.ex || [];
+  const bs = (S.prof?.binders || []).map(x => x.id === S.sub.bid ? {...x, pk, ex, custom:true, sort:x.sort === 'manual' ? 'set' : x.sort} : x); await App.saveProf({binders:bs});
   const docs = {}; Object.values(pk).forEach(es => es.forEach(([d, lid]) => { const it = S.coll[d]?.items?.[lid]; if (it && it.bd !== S.sub.bid) (docs[d] = docs[d] || []).push(lid); }));
   for (const d in docs) { const doc = S.coll[d]; const items = {...doc.items}; docs[d].forEach(lid => items[lid] = {...items[lid], bd:S.sub.bid}); S.coll[d] = {...doc, items}; await App.Store.set(App.uPath(S.me, 'coll/' + d), S.coll[d]); }
-  S.sub.bedit = null; S.sub.bdraft = null; S.sub.bsel = null; App.toast('Disposition enregistrée'); App.render(); };
+  S.sub.bedit = null; S.sub.bdraft = null; S.sub.bsel = null; S.sub.bhist = []; S.sub.brm = []; App.toast('Disposition enregistrée'); App.render(); };
 /* déplacer une page entière (les autres se décalent) */
 const movePage = (from, to) => { const D = S.sub.bdraft; if (!D || from === to) return; const nd = {};
   const map = f => { if (f === from) return to; if (from < to && f > from && f <= to) return f - 1; if (from > to && f >= to && f < from) return f + 1; return f; };
   Object.entries(D).forEach(([k, es]) => { const [f, j] = k.split('.').map(Number); nd[map(f) + '.' + j] = es; }); S.sub.bdraft = nd; S.sub.bsel = null; };
-App.act.bPgMv = el => { const f = +el.dataset.f; movePage(f, Math.max(0, f + +el.dataset.d)); App.render(); };
-App.act.bPgTo = el => { movePage(+el.dataset.f, +el.value); App.render(); };
+App.act.bPgMv = el => { const f = +el.dataset.f; snap(); movePage(f, Math.max(0, f + +el.dataset.d)); App.render(); };
+App.act.bPgTo = el => { snap(); movePage(+el.dataset.f, +el.value); App.render(); };
 const movePk = (from, to, mode) => { const D = S.sub.bdraft; if (!D || from === to) return; const A = D[from] || [], B = D[to] || [];
+  if (mode === 'insert' && B.length) { const P = curB()?.fmt || 9; const a = posOf(from, P), z = posOf(to, P); // la carte prend la place, les autres glissent d'une case
+    const get = n => D[keyOf(n, P)], put = (n, v) => { if (v && v.length) D[keyOf(n, P)] = v; else delete D[keyOf(n, P)]; };
+    if (a < z) { for (let n = a; n < z; n++) put(n, get(n + 1)); } else { for (let n = a; n > z; n--) put(n, get(n - 1)); }
+    put(z, A); return; }
   if (mode === 'stack' && B.length) { const m = B.map(e => [...e]); A.forEach(e => { const x = m.find(y => y[0] === e[0] && y[1] === e[1]); if (x) x[2] += e[2]; else m.push([...e]); }); D[to] = m; delete D[from]; }
   else { if (B.length) D[from] = B; else delete D[from]; if (A.length) D[to] = A; else delete D[to]; } };
-App.act.bPk = el => { const k = el.dataset.f + '.' + el.dataset.s; const m = S.sub.bmode || 'swap';
+App.act.bPk = el => { if (justDragged()) return; const k = el.dataset.f + '.' + el.dataset.s; const m = S.sub.bmode || 'insert';
   if (m === 'detail') return pocketModal(S.sub.cg, +el.dataset.f, +el.dataset.s);
+  if (m === 'remove') { if (!(S.sub.bdraft[k] || []).length) return; snap(); const ids = rmKey(S.sub.bdraft, k); S.sub.brm = [...new Set([...(S.sub.brm || []), ...ids])]; App.render(); return App.toast('Retirée — enregistre pour valider'); }
   if (!S.sub.bsel) { if ((S.sub.bdraft[k] || []).length) { S.sub.bsel = k; App.render(); } return; }
-  if (S.sub.bsel !== k) movePk(S.sub.bsel, k, m); S.sub.bsel = null; App.render(); };
-/* glisser-déposer à la souris */
-let dragK = null;
-document.addEventListener('dragstart', e => { const el = e.target.closest && e.target.closest('.mpk[draggable]'); if (!el) return; dragK = el.dataset.f + '.' + el.dataset.s; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', dragK); } catch {} el.classList.add('sel'); });
-document.addEventListener('dragover', e => { const el = e.target.closest && e.target.closest('.mpk'); if (el && dragK) { e.preventDefault(); el.classList.add('over'); } });
-document.addEventListener('dragleave', e => { const el = e.target.closest && e.target.closest('.mpk'); if (el) el.classList.remove('over'); });
-document.addEventListener('drop', e => { const el = e.target.closest && e.target.closest('.mpk'); if (!el || !dragK) return; e.preventDefault(); movePk(dragK, el.dataset.f + '.' + el.dataset.s, S.sub.bmode === 'stack' ? 'stack' : 'swap'); dragK = null; S.sub.bsel = null; App.render(); });
-document.addEventListener('dragend', () => { dragK = null; });
+  if (S.sub.bsel !== k) { snap(); movePk(S.sub.bsel, k, m); } S.sub.bsel = null; App.render(); };
+/* glisser-déposer (souris et doigt) : marche aussi hors du mode déplacement, qui s'ouvre tout seul */
+let drag = null, lastDrop = 0;
+const justDragged = () => Date.now() - lastDrop < 400;
+const pkAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && (el.closest('[data-drop]') || el.closest('.pages .pk[data-f]')); };
+const clearOver = () => document.querySelectorAll('.pages .over, .bdrop.over').forEach(e => e.classList.remove('over'));
+const dragStart = () => { if (!drag || drag.on) return; drag.on = true; const r = drag.el.getBoundingClientRect();
+  const gh = drag.el.cloneNode(true); gh.className += ' pkghost'; gh.removeAttribute('data-act'); gh.style.width = r.width + 'px'; gh.style.height = r.height + 'px'; document.body.appendChild(gh); drag.gh = gh; drag.ox = drag.x - r.left; drag.oy = drag.y - r.top;
+  drag.el.classList.add('sel'); document.body.classList.add('pkdragging'); dragMove(drag.x, drag.y); try { navigator.vibrate?.(15); } catch {}
+  const loop = () => { if (!drag || !drag.on) return; const y = drag.y, H = innerHeight; if (y < 90) scrollBy(0, -Math.ceil((90 - y) / 6)); else if (y > H - 90) scrollBy(0, Math.ceil((y - H + 90) / 6)); requestAnimationFrame(loop); }; requestAnimationFrame(loop); };
+const dragMove = (x, y) => { drag.x = x; drag.y = y; if (!drag.on) return; drag.gh.style.transform = `translate(${x - drag.ox}px,${y - drag.oy}px) rotate(-3deg) scale(1.06)`;
+  const t = pkAt(x, y); clearOver(); if (t && t !== drag.el) t.classList.add('over'); };
+const dragEnd = async (x, y) => { const d = drag; drag = null; clearTimeout(d.tm); if (!d.on) return; d.gh.remove(); document.body.classList.remove('pkdragging'); d.el.classList.remove('sel'); clearOver(); lastDrop = Date.now();
+  const t = pkAt(x, y); if (!t || t === d.el) return;
+  const b = curB(); if (!b) return; const fresh = !(S.sub.bedit === b.id && S.sub.bdraft); if (fresh) startEdit();
+  snap();
+  if (t.dataset.drop === 'rm') { const ids = rmKey(S.sub.bdraft, d.k); S.sub.brm = [...new Set([...(S.sub.brm || []), ...ids])]; App.toast('Retirée — enregistre pour valider'); }
+  else { const m = S.sub.bmode || 'insert'; movePk(d.k, t.dataset.f + '.' + t.dataset.s, ['swap', 'stack'].includes(m) ? m : 'insert'); }
+  S.sub.bsel = null; App.render(); if (fresh) App.toast('Carte déplacée — clique sur « Enregistrer » quand tu as fini'); };
+document.addEventListener('pointerdown', e => { if (e.button > 0 || drag) return; const el = e.target.closest && e.target.closest('.pages .pk[data-f]:not(.empty-pk)');
+  if (!el || el.closest('.robin, #mbox') || e.target.closest('.zb')) return;
+  drag = {el, k:el.dataset.f + '.' + el.dataset.s, x:e.clientX, y:e.clientY, x0:e.clientX, y0:e.clientY, touch:e.pointerType !== 'mouse', on:false};
+  if (drag.touch) drag.tm = setTimeout(dragStart, 320); });
+document.addEventListener('pointermove', e => { if (!drag) return; const far = Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0);
+  if (!drag.on) { if (drag.touch) { if (far > 10) { clearTimeout(drag.tm); drag = null; } return; } if (far > 6) dragStart(); }
+  if (drag) dragMove(e.clientX, e.clientY); });
+document.addEventListener('touchmove', e => { if (drag && drag.on) { e.preventDefault(); const t = e.touches[0]; if (t) dragMove(t.clientX, t.clientY); } }, {passive:false});
+document.addEventListener('pointerup', e => { if (drag) dragEnd(e.clientX, e.clientY); });
+document.addEventListener('touchend', e => { if (drag && drag.on) { const t = e.changedTouches[0]; dragEnd(t.clientX, t.clientY); } });
+document.addEventListener('pointercancel', () => { if (drag && !drag.on) { clearTimeout(drag.tm); drag = null; } });
+document.addEventListener('click', e => { if (justDragged() && e.target.closest && e.target.closest('.pages')) { e.stopPropagation(); e.preventDefault(); } }, true);
+document.addEventListener('dragstart', e => { if (e.target.closest && e.target.closest('.pages')) e.preventDefault(); });
+document.addEventListener('contextmenu', e => { if (drag || (e.target.closest && e.target.closest('.pages .pk'))) e.preventDefault(); });
 /* empiler les doublons d'une carte dans une case (les cases vidées sont resserrées) */
 const posOf = (k, P) => { const [f, j] = k.split('.').map(Number); return f * P + j; };
 const keyOf = (n, P) => Math.floor(n / P) + '.' + (n % P);
@@ -284,8 +346,12 @@ App.act.bPkMenu = el => { const g = S.sub.cg; const b = curB(); if (!b) return; 
   App.modal(`<div class="row" style="flex-wrap:nowrap;gap:12px;align-items:flex-start"><div style="width:90px;flex:none">${App.thumb(g, c.id, c.n)}</div><div><h2 style="margin:0 0 4px">${esc(c.n)}</h2><p class="mute">${faceName(b, +el.dataset.f)} · case ${+el.dataset.s + 1} · ${di.have} exemplaire(s) dans cette case</p></div></div>
   ${di.avail ? `<div class="card" style="margin:12px 0"><b>Empiler les doublons dans cette case</b><p class="mute" style="margin:4px 0 8px">Tu as ${di.avail} autre(s) exemplaire(s) de cette carte ailleurs dans le classeur. Les cases libérées sont resserrées.</p>
   <div class="row"><label style="margin:0">Nombre de cartes dans la pile<input id="stN" type="number" min="${di.have}" max="${di.have + di.avail}" value="${di.have + di.avail}" style="width:90px"></label><button class="b p" id="stGo">Empiler</button></div></div>` : '<p class="mute" style="margin:12px 0">Pas d’autre exemplaire de cette carte dans ce classeur.</p>'}
-  <div class="row"><button class="b" data-act="cardInfo" data-g="${g}" data-p="${c.id}">Voir la fiche de la carte</button><button class="b" id="stMv">Déplacer des cartes à la main</button></div>`);
+  <div class="row"><button class="b" data-act="cardInfo" data-g="${g}" data-p="${c.id}">Voir la fiche de la carte</button><button class="b" id="stMv">Déplacer des cartes à la main</button><button class="b d" id="stRm">Retirer du classeur</button></div>`);
   $('#stMv').onclick = () => { App.close(); App.act.bCustom(); };
+  $('#stRm').onclick = async () => { const n = sum((D[k] || []).map(e => { const l = lineOf(e[0], e[1]); return l ? l.q || 1 : 0; }));
+    App.close(); if (!await App.confirm(`Retirer cette carte du classeur « ${b.name} »${n > 1 ? ` (${n} exemplaires)` : ''} ? Elle reste dans ta collection, dans « Cartes pas encore rangées ».`, 'Retirer')) return;
+    const ids = rmKey(D, k); const ex = await persistRm(b, ids) || b.ex || [];
+    const bs = (S.prof?.binders || []).map(x => x.id === b.id ? {...x, ex, ...(isCustom(b) ? {pk:D} : {})} : x); await App.saveProf({binders:bs}); App.render(); App.toast('Carte retirée du classeur'); };
   if ($('#stGo')) $('#stGo').onclick = async () => { const n = Math.max(di.have, Math.min(di.have + di.avail, +$('#stN').value || 0)); stackInto(D, k, n, P);
     S.sub.bdraft = D; S.sub.bedit = b.id; App.close(); await App.act.bSave(); App.toast(n + ' exemplaires empilés'); };
 };
@@ -299,7 +365,7 @@ function pocketModal(g, f, sl, q=''){
   const nm = l => esc(App.card(g, l.p)?.n || l.n);
   App.modal(`<h2>${faceName(b, f)} · case ${sl + 1}</h2>
   ${es.length ? `<div class="list">${es.map((x, i) => `<div class="li">${App.thumb(g, x.l.p, x.l.n, 'sm', x.l.l)}<span class="t"><b>${nm(x.l)}</b><small>${esc(App.setOf(g, x.l.p, x.l.e))} · ${esc(x.l.l || '')} ${esc(x.l.c || '')}</small></span><span class="row" style="gap:4px;flex:none"><button class="b s" data-pm="${i}" data-d="-1">−</button><b style="min-width:26px;text-align:center">${x.n}</b><button class="b s" data-pm="${i}" data-d="1">+</button></span></div>`).join('')}</div>
-  <div class="row" style="margin:8px 0 14px"><button class="b" id="pkClr">Vider la case</button>${(() => { const di = dupInfo(D, k, b.fmt || 9); return di.avail ? `<label style="margin:0">Pile de<input id="pkStN" type="number" min="${di.have}" max="${di.have + di.avail}" value="${di.have + di.avail}" style="width:70px"></label><button class="b" id="pkSt">Empiler les doublons ici</button>` : ''; })()}</div>` : '<p class="mute">Case vide.</p>'}
+  <div class="row" style="margin:8px 0 14px"><button class="b" id="pkClr">Vider la case</button><button class="b d" id="pkRm">Retirer du classeur</button>${(() => { const di = dupInfo(D, k, b.fmt || 9); return di.avail ? `<label style="margin:0">Pile de<input id="pkStN" type="number" min="${di.have}" max="${di.have + di.avail}" value="${di.have + di.avail}" style="width:70px"></label><button class="b" id="pkSt">Empiler les doublons ici</button>` : ''; })()}</div>` : '<p class="mute">Case vide.</p>'}
   <h3>Ajouter une carte pas encore placée</h3><input id="pkS" placeholder="Rechercher" value="${esc(q)}" style="width:100%;margin-bottom:8px">
   <div class="list" style="max-height:42vh;overflow:auto">${cands.map((x, i) => `<button class="li" data-pa="${i}">${App.thumb(g, x.l.p, x.l.n, 'sm', x.l.l)}<span class="t"><b>${nm(x.l)}</b><small>${esc(App.setOf(g, x.l.p, x.l.e))} · ${esc(x.l.l || '')} · ${x.rest} à placer</small></span></button>`).join('') || '<div class="empty">Toutes tes cartes correspondantes sont déjà placées.</div>'}</div>
   <p class="mute" style="font-size:13px;margin-top:8px">Les changements sont enregistrés quand tu cliques sur « Enregistrer la disposition ».</p>`);
@@ -309,7 +375,8 @@ function pocketModal(g, f, sl, q=''){
     if (d > 0 && ((x.l.q || 0) - (pl[x.d + '|' + x.lid] || 0)) <= 0) return App.toast('Tu n’as pas d’autre exemplaire de cette carte à placer');
     const list = es.map(y => [y.d, y.lid, y.n]); list[i][2] += d; setEs(list.filter(y => y[2] > 0)); redo(); });
   if ($('#pkSt')) $('#pkSt').onclick = () => { const di = dupInfo(D, k, b.fmt || 9); stackInto(D, k, Math.max(di.have, Math.min(di.have + di.avail, +$('#pkStN').value || 0)), b.fmt || 9); redo(); };
-  const clr = $('#pkClr'); if (clr) clr.onclick = () => { setEs([]); redo(); };
+  const clr = $('#pkClr'); if (clr) clr.onclick = () => { snap(); setEs([]); redo(); };
+  const prm = $('#pkRm'); if (prm) prm.onclick = () => { snap(); const ids = rmKey(D, k); S.sub.brm = [...new Set([...(S.sub.brm || []), ...ids])]; App.close(); App.render(); App.toast('Retirée — enregistre pour valider'); };
   $$('#mbody [data-pa]').forEach(bt => bt.onclick = () => { const x = cands[+bt.dataset.pa]; const list = es.map(y => [y.d, y.lid, y.n]);
     const j = list.findIndex(y => y[0] === x.l.doc && y[1] === x.l.lid); if (j >= 0) list[j][2]++; else list.push([x.l.doc, x.l.lid, 1]); setEs(list); redo(); });
   let tm; $('#pkS').oninput = e => { clearTimeout(tm); tm = setTimeout(() => { pocketModal(g, f, sl, e.target.value); const i = $('#pkS'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
