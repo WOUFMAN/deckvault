@@ -1,17 +1,25 @@
 #!/usr/bin/env python3
 """Associe chaque produit Cardmarket Pokémon (idProduct) à son image TCGdex.
 
-TCGdex (projet libre, github.com/tcgdex/cards-database) indique pour chaque carte et
-chaque variante le numéro de produit Cardmarket. On en tire : {idProduct: "serie/set/numero"}.
-L'appli construit ensuite l'adresse https://assets.tcgdex.net/<langue>/<serie>/<set>/<numero>/low.webp
+TCGdex (projet libre, github.com/tcgdex/cards-database) indique pour beaucoup de cartes le
+numéro de produit Cardmarket. Ces numéros sont parfois faux ou absents : quand la liste des
+produits Cardmarket est fournie, on recoupe aussi par extension + nom + attaques, car
+Cardmarket écrit ses fiches « Nom [Attaque 1 | Attaque 2] ».
 
-Usage : python3 pokemon_images.py <dossier data de cards-database> <fichier de sortie>
+Sortie : {idProduct: "serie/set/numero"} pour les images anglaises,
+         {idProduct: "@ja/serie/set/numero"} pour les éditions asiatiques (langue en tête).
+L'appli construit l'adresse https://assets.tcgdex.net/<langue>/<serie>/<set>/<numero>/low.webp
+
+Usage : python3 pokemon_images.py <dossier data> <fichier de sortie> [products_singles_6.json] [dossier data-asia]
 """
-import json, os, re, sys
+import json, os, re, sys, unicodedata
 
 ID_RE = re.compile(r"""^\s*id:\s*["']([^"']+)["']""", re.M)
 CM_RE = re.compile(r"cardmarket\s*:\s*(\d+)")
 ILL_RE = re.compile(r"""illustrator\s*:\s*["']([^"']+)["']""")
+EN_RE = re.compile(r"""name\s*:\s*\{[^{}]*?\ben\s*:\s*["']((?:[^"'\\]|\\.)+)["']""", re.S)
+LANG_RE = re.compile(r"""name\s*:\s*\{([^{}]*)\}""", re.S)
+V_RE = re.compile(r"\(V\.(\d+)\)")
 
 
 def read(p):
@@ -22,8 +30,30 @@ def read(p):
         return ""
 
 
-def main(root, out):
-    mapping, art = {}, {}
+def norm(s):
+    s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()
+    s = s.replace("&", " and ")
+    s = re.sub(r"\bgold star\b|\bstar\b", " star ", s)
+    s = re.sub(r"[^a-z0-9]+", " ", s)
+    return " ".join(s.split())
+
+
+def norm_name(s):
+    s = (s or "").replace("☆", " star ").replace("★", " star ").replace("δ", " delta ")
+    s = re.sub(r"\bdelta species\b", " delta ", s, flags=re.I)
+    return norm(s)
+
+
+def num_key(local):
+    m = re.match(r"(\D*)(\d+)(.*)", local)
+    return (m.group(1), int(m.group(2)), m.group(3)) if m else (local, 0, "")
+
+
+def walk(root, asia):
+    """Renvoie la liste des fiches : (chemin image, extension Cardmarket, nom, attaques, ids Cardmarket, illustrateur, numéro)"""
+    out = []
+    if not root or not os.path.isdir(root):
+        return out
     for serie in sorted(os.listdir(root)):
         sdir = os.path.join(root, serie)
         if not os.path.isdir(sdir):
@@ -36,27 +66,170 @@ def main(root, out):
             tdir = os.path.join(sdir, st)
             if not os.path.isdir(tdir):
                 continue
-            ms = ID_RE.search(read(tdir + ".ts"))
+            stxt = read(tdir + ".ts")
+            ms = ID_RE.search(stxt)
             if not ms:
                 continue
             set_id = ms.group(1)
+            ln0 = LANG_RE.search(stxt)
+            snames = set(norm(x) for x in re.findall(r""":\s*["']([^"']+)["']""", ln0.group(1))) if ln0 else set()
+            scm = CM_RE.search(stxt)
+            scm = int(scm.group(1)) if scm else None
+            lang = "en"
+            if asia:
+                ln = LANG_RE.search(stxt)
+                langs = re.findall(r"""['"]?([a-z]{2}(?:-[a-z]{2})?)['"]?\s*:""", ln.group(1)) if ln else []
+                lang = next((l for l in ("ja", "zh-tw", "zh-cn", "ko", "th", "id") if l in langs), "ja")
             for fn in os.listdir(tdir):
                 if not fn.endswith(".ts"):
                     continue
                 local = fn[:-3]
                 txt = read(os.path.join(tdir, fn))
-                # seuls les numéros de produits Cardmarket présents dans la fiche de la carte
+                names = EN_RE.findall(txt) if not asia else []
                 il = ILL_RE.search(txt)
-                for cm in CM_RE.findall(txt):
-                    mapping.setdefault(cm, "%s/%s/%s" % (serie_id, set_id, local))
-                    if il:
-                        art.setdefault(cm, il.group(1).strip())
+                path = "%s/%s/%s" % (serie_id, set_id, local)
+                if asia:
+                    path = "@%s/%s" % (lang, path)
+                dx = re.search(r"dexId\s*:\s*\[\s*(\d+)", txt)
+                out.append({"path": path, "e": scm, "sid": set_id.lower(), "sn": snames, "dex": int(dx.group(1)) if dx else None, "n": norm_name(names[0]) if names else "",
+                            "atk": frozenset(norm(x) for x in names[1:]), "cm": CM_RE.findall(txt),
+                            "il": il.group(1).strip() if il else None, "num": num_key(local)})
+    return out
+
+
+def split_cm(name):
+    v = V_RE.search(name)
+    base = V_RE.sub("", name).strip()
+    atk = frozenset()
+    m = re.search(r"\[(.*)\]", base)
+    if m:
+        atk = frozenset(norm(x) for x in m.group(1).split("|") if x.strip())
+        base = base[:m.start()].strip()
+    base = re.sub(r"\s+Lv\.?\s*[\dX]+\b", "", base)
+    return norm_name(base), atk, int(v.group(1)) if v else 0
+
+
+def dex_of(n, dex):
+    w = n.split()
+    for i in range(len(w)):
+        for j in range(len(w), i, -1):
+            k = "".join(w[i:j])
+            if k in dex:
+                return dex[k]
+    return None
+
+
+def main(root, out, products=None, asia_root=None, gfile=None, dexfile=None):
+    recs = walk(root, False)
+    arecs = walk(asia_root, True)
+    # rattache les extensions Cardmarket sans numéro chez TCGdex : code en tête du nom (« CSV9C: … ») ou nom identique
+    exps = {}
+    if gfile and os.path.exists(gfile):
+        exps = json.load(open(gfile, encoding="utf-8")).get("exps", {})
+    known = {}
+    for r in recs + arecs:
+        if r["e"]:
+            known.setdefault((r["sid"], r["path"][0] == "@"), r["e"])
+    by_sid, by_sn = {}, {}
+    for r in recs + arecs:
+        by_sid.setdefault(r["sid"], set()).add(r["path"].rsplit("/", 1)[0])
+        for nm in r["sn"]:
+            by_sn.setdefault(nm, set()).add(r["path"].rsplit("/", 1)[0])
+    link = {}
+    for eid, en in exps.items():
+        m = re.match(r"^([A-Za-z0-9.]{2,10})\s*[:·]\s*(.*)$", en or "")
+        hit = None
+        if m and m.group(1).lower() in by_sid and len(by_sid[m.group(1).lower()]) == 1:
+            hit = next(iter(by_sid[m.group(1).lower()]))
+        else:
+            nm = norm(m.group(2) if m else en)
+            if nm in by_sn and len(by_sn[nm]) == 1:
+                hit = next(iter(by_sn[nm]))
+        if hit:
+            link[hit] = int(eid)
+    for r in recs + arecs:
+        if not r["e"]:
+            r["e"] = link.get(r["path"].rsplit("/", 1)[0])
+    dex = {}
+    if dexfile and os.path.exists(dexfile):
+        dex = {k.replace(" ", ""): v[0] for k, v in json.load(open(dexfile, encoding="utf-8")).get("n", {}).items()}
+    mapping, art = {}, {}
+    by_cm = {}
+    for r in recs + arecs:  # numéros Cardmarket donnés par TCGdex
+        for cm in r["cm"]:
+            by_cm.setdefault(cm, r)
+    prods = []
+    if products and os.path.exists(products):
+        prods = json.load(open(products, encoding="utf-8")).get("products", [])
+    pinfo = {str(p["idProduct"]): (p, split_cm(p.get("name", ""))) for p in prods}
+    dropped = 0
+    for cm, r in by_cm.items():
+        if cm in pinfo and r["atk"]:  # vérifie que l'attaque correspond : TCGdex se trompe parfois de fiche
+            _, (n, atk, _) = pinfo[cm]
+            if atk and not (atk & r["atk"]):
+                dropped += 1
+                continue
+        mapping[cm] = r["path"]
+        if r["il"]:
+            art[cm] = r["il"]
+    # recoupement extension + nom + attaques pour les produits sans image
+    idx = {}
+    for r in recs:
+        if r["e"] and r["n"]:
+            idx.setdefault((r["e"], r["n"]), []).append(r)
+    used = set(mapping.values())
+    added = 0
+    groups = {}
+    for cm, (p, (n, atk, v)) in pinfo.items():
+        if cm in mapping:
+            continue
+        cands = idx.get((p.get("idExpansion"), n), [])
+        if atk:
+            exact = [r for r in cands if r["atk"] == atk] or [r for r in cands if r["atk"] and atk <= r["atk"]]
+            cands = exact
+        if not cands:
+            continue
+        groups.setdefault((p.get("idExpansion"), n, atk), []).append((v, cm, cands))
+    for key, items in groups.items():
+        cands = sorted(items[0][2], key=lambda r: r["num"])
+        free = [r for r in cands if r["path"] not in used] or cands
+        items.sort()
+        for i, (v, cm, _) in enumerate(items):
+            # versions (V.1, V.2…) dans l'ordre des numéros ; s'il manque des fiches, on garde la dernière
+            r = free[min(i, len(free) - 1)] if len(items) > 1 else (free[0] if len(free) == 1 else cands[0])
+            mapping[cm] = r["path"]
+            if r["il"]:
+                art.setdefault(cm, r["il"])
+            added += 1
+    # éditions asiatiques (noms japonais/chinois) : même extension + même numéro de Pokédex, dans l'ordre des numéros
+    aidx = {}
+    for r in arecs + recs:
+        if r["e"] and r["dex"]:
+            aidx.setdefault((r["e"], r["dex"]), []).append(r)
+    pend = {}
+    for cm, (p, (n, atk, v)) in pinfo.items():
+        if cm in mapping:
+            continue
+        d = dex_of(n, dex)
+        if d and (p.get("idExpansion"), d) in aidx:
+            pend.setdefault((p.get("idExpansion"), d), []).append(int(cm))
+    for k, ids in pend.items():
+        cands = sorted(aidx[k], key=lambda r: r["num"])
+        ids.sort()
+        if len(cands) == 1 or len(cands) == len(ids):
+            for i, cm in enumerate(ids):
+                r = cands[min(i, len(cands) - 1)]
+                mapping[str(cm)] = r["path"]
+                added += 1
     with open(out, "w", encoding="utf-8") as f:
         json.dump(mapping, f, separators=(",", ":"), ensure_ascii=False)
     with open(os.path.join(os.path.dirname(out), "pk_art.json"), "w", encoding="utf-8") as f:
         json.dump(art, f, separators=(",", ":"), ensure_ascii=False)
-    print("Images Pokémon : %d produits Cardmarket associés, %d illustrateurs" % (len(mapping), len(art)))
+    tot = len([1 for p, _ in pinfo.values()]) or 1
+    print("Images Pokémon : %d produits Cardmarket associés (%d par nom et attaques, %d numéros TCGdex écartés), %d illustrateurs%s"
+          % (len(mapping), added, dropped, len(art), " — %.0f %% des fiches" % (100.0 * sum(1 for c in pinfo if c in mapping) / tot) if pinfo else ""))
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    a = sys.argv[1:]
+    main(*(a + [None] * (6 - len(a)))[:6])

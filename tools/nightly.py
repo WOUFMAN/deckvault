@@ -308,9 +308,16 @@ def main():
         if not os.path.exists(tmp):
             subprocess.run(["git", "clone", "--depth", "1", "--filter=blob:none", "--sparse", "-q",
                             "https://github.com/tcgdex/cards-database.git", tmp], check=True, timeout=600)
-            subprocess.run(["git", "-C", tmp, "sparse-checkout", "set", "data"], check=True, timeout=600)
+            subprocess.run(["git", "-C", tmp, "sparse-checkout", "set", "data", "data-asia"], check=True, timeout=600)
+        prods = "pk_products.json"  # liste publique Cardmarket : sert à recouper nom + attaques quand TCGdex n'a pas le numéro
+        try:
+            if not os.path.exists(prods):
+                urllib.request.urlretrieve("https://downloads.s3.cardmarket.com/productCatalog/productList/products_singles_6.json", prods)
+        except Exception as e:
+            print("! liste Cardmarket Pokémon :", e)
         subprocess.run([sys.executable, os.path.join(ROOT, "tools", "pokemon_images.py"), os.path.join(tmp, "data"),
-                        os.path.join(site, "data", "pk_img.json")], check=True, timeout=600)
+                        os.path.join(site, "data", "pk_img.json"), prods, os.path.join(tmp, "data-asia"),
+                        os.path.join(site, "data", "g_pokemon.json"), os.path.join(ROOT, "data", "pokedex.json")], check=True, timeout=900)
     except Exception as e:
         print("! images Pokémon :", e)
         fetch_previous(site, "pk_img.json")
