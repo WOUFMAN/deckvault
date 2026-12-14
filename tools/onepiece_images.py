@@ -289,10 +289,15 @@ def main():
     by_e = defaultdict(Counter)
     for pid, sl in getattr(match, "slugs", {}).items():
         by_e[products[pid][1]][sl] += 1
+    best_for_slug = {}
+    for e, cnt in by_e.items():
+        slug, w = cnt.most_common(1)[0]
+        if w > best_for_slug.get(slug, (0, None))[0]:
+            best_for_slug[slug] = (w, e)
     for e, cnt in by_e.items():
         slug, w = cnt.most_common(1)[0]; tot = sum(cnt.values())
-        if w < 3 or w / tot < 0.9:
-            continue
+        if w < 3 or w / tot < 0.9 or best_for_slug[slug][1] != e:
+            continue  # plusieurs extensions Cardmarket pour un même nom : on ne renomme que la principale
         nice = slug.replace("-", " ")
         for lab, _ in labs_by_exp[e].most_common():  # même nom avec la ponctuation de Limitless
             if re.sub(r"[^a-z0-9]", "", lab.lower()) == re.sub(r"[^a-z0-9]", "", slug.lower()):
