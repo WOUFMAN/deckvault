@@ -11,12 +11,12 @@ les cartes nouvelles, en priorité celles des collections, avec un budget de tem
 
 Usage : onepiece_images.py <g_onepiece.json> <op_pages.json ancien ou absent> <dossier data> [tracked.json]
 """
-import html as H, json, os, re, sys, time, urllib.request
+import html as H, json, os, re, sys, time, urllib.request, urllib.parse
 from collections import Counter, defaultdict
 
 BASE = "https://onepiece.limitlesstcg.com/cards/"
 UA = "DeckVault/1.0 (appli de collection entre amis; une page par carte, cache local)"
-CODE_RE = re.compile(r"\(([A-Z]{1,4}\d{0,3}-\d{2,4})\)")
+CODE_RE = re.compile(r"\(\s*([A-Z]{1,4}\d{0,3}-\d{2,4})\s*\)")
 V_NAME = re.compile(r"\(V\.\s*(\d+)\)")
 BUDGET = float(os.environ.get("OP_IMG_BUDGET", "1500"))
 ART_BUDGET = float(os.environ.get("OP_ART_BUDGET", "900"))  # secondes par nuit
@@ -73,14 +73,14 @@ def parse_pc(page, code):
         if not (t and i):
             continue
         title = H.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", t.group(1)))).strip()
-        if code not in title or (c and not re.sub(r"<[^>]+>", "", c.group(1)).strip().lower().startswith("one piece")):
+        if (code and code not in title) or (c and not re.sub(r"<[^>]+>", "", c.group(1)).strip().lower().startswith("one piece")):
             continue  # même numéro dans un autre jeu (Digimon, Gundam...)
         lab = re.search(r"\[([^\]]+)\]", title)
         out.append([lab.group(1) if lab else "", H.unescape(re.sub(r"<[^>]+>", "", c.group(1))).strip() if c else "", i.group(1)])
     if not out:  # un seul résultat : PriceCharting ouvre directement la fiche
         t = re.search(r"<title>(.*?) Prices \| (.*?) \|", page, re.S)
         i = re.search(r'images\.pricecharting\.com/([A-Za-z0-9]+)/\d+\.jpg', page)
-        if t and i and code in t.group(1) and t.group(2).strip().lower().startswith("one piece"):
+        if t and i and (not code or code in t.group(1)) and t.group(2).strip().lower().startswith("one piece"):
             lab = re.search(r"\[([^\]]+)\]", t.group(1))
             out.append([lab.group(1) if lab else "", H.unescape(t.group(2)).strip(), i.group(1)])
     return out
@@ -241,17 +241,29 @@ def main():
     # toutes les fiches sans image exacte, celles des collections d'abord, puis le reste du catalogue au fil des nuits
     tr_pc = {products[p][0] for p in tracked if p in products and not m.get(p)}
     pc_codes = sorted({products[p][0] for p in products if not m.get(p)}, key=lambda c: (c not in tr_pc, c))
+    # fiches sans numéro (DON!!, promos sans code) : recherche par nom, clé « #nom »
+    nocode = {}
+    for r in g["cards"]:
+        if CODE_RE.search(r[1]):
+            continue
+        nm = re.sub(r"\s*\(V\.\s*\d+\)", "", r[1]).strip()
+        dm = re.match(r"(?i)don!!\s*\((.*)\)$", nm)
+        q = ("DON!! " + dm.group(1)) if dm else nm
+        nocode.setdefault("#" + nm.lower(), (q, str(r[0])))
+    tracked_nc = {k for k, (q, pid) in nocode.items() if pid in tracked}
+    pc_codes = sorted(set(pc_codes) | set(nocode), key=lambda k: (k not in tr_pc and k not in tracked_nc, k))
     pc_ok = pc_err = 0
     pc_start = time.time(); PC_BUDGET = float(os.environ.get("OP_PC_BUDGET", "900"))
     for code in pc_codes:
         if code in pc and now - pc[code].get("t", 0) < (REFRESH if pc[code].get("i") else 3 * REFRESH):
             continue
-        if pc_err >= 5 or (code not in tr_pc and time.time() - pc_start > PC_BUDGET):
+        if pc_err >= 5 or (code not in tr_pc and code not in tracked_nc and time.time() - pc_start > PC_BUDGET):
             break
         try:
-            req = urllib.request.Request(PC_SEARCH + code, headers={"User-Agent": UA})
+            q = nocode[code][0] if code.startswith("#") else code
+            req = urllib.request.Request(PC_SEARCH + urllib.parse.quote(q), headers={"User-Agent": UA})
             with urllib.request.urlopen(req, timeout=30) as r:
-                pc[code] = {"t": now, "i": parse_pc(r.read().decode("utf-8", "replace"), code)}
+                pc[code] = {"t": now, "i": parse_pc(r.read().decode("utf-8", "replace"), None if code.startswith("#") else code)[:40]}
             pc_ok += 1
         except Exception as e:
             pc_err += 1
