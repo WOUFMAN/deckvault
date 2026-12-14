@@ -123,18 +123,19 @@ App.opPick = id => {
 };
 function basePick(id){
   const o = S.cat.onepiece?.opi; if (!o || o.m?.[id]) return null;
-  const all = App.opVariants(id).filter(v => !PC_STD.test(v.label)); const vs = all.filter(v => !v.jp);
-  if (vs.length === 1) return vs[0]; // une seule variante spéciale possible : on la prend
-  const vj = all.filter(v => v.jp); if (!vs.length && vj.length === 1) return vj[0]; // exclusivité japonaise (Base Shop…)
-  // plusieurs variantes : on prend celle dont le nom correspond le mieux à l'extension / au coffret de la fiche (« 2nd Anniversary »…)
-  const c = App.card('onepiece', id); if (!c || !all.length) return null;
-  const STOP = new Set(['one', 'piece', 'card', 'cards', 'set', 'the', 'of', 'japanese', 'english', 'promo', 'promos', 'collection', 'version', 'non', 'coffrets', 'et', 'produits', 'speciaux', 'edition', 'vol', 'art']);
+  const all = App.opVariants(id).filter(v => !PC_STD.test(v.label)); if (!all.length) return null;
+  const c = App.card('onepiece', id); if (!c) return null;
+  // d'abord la variante dont le nom correspond au coffret / à l'extension de la fiche (« Base Shop », « 2nd Anniversary »…)
+  const STOP = new Set(['one', 'piece', 'card', 'cards', 'game', 'set', 'the', 'of', 'japanese', 'english', 'promo', 'promos', 'collection', 'version', 'non', 'coffrets', 'et', 'produits', 'speciaux', 'edition', 'vol', 'art', 'limited']);
   const toks = t => new Set(norm(t).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter(w => w.length > 1 && !STOP.has(w)));
   const mine = toks(App.expName('onepiece', c.e) + ' ' + (S.cat.onepiece?.src?.[id] || '') + (opCode(c.n) ? '' : ' ' + c.n.replace(/^don!!/i, '').replace(/\(V\.\d+\)/, '')));
-  const jpWanted = /non-english|japanese/i.test(App.expName('onepiece', c.e));
-  const sc = all.map(v => { const t = toks(v.label + ' ' + v.set.replace(/^One Piece( Japanese)?/i, '')); let n = 0; t.forEach(w => { if (mine.has(w)) n++; }); return {v, n: n + (v.jp === jpWanted ? .5 : 0)}; }).sort((a, b) => b.n - a.n);
-  return sc[0].n >= 1 && (sc.length < 2 || sc[0].n > sc[1].n) ? {...sc[0].v, guess:1} : null;
-};
+  const jpWanted = /non-english|japanese/i.test(App.expName('onepiece', c.e) + ' ' + (S.cat.onepiece?.src?.[id] || ''));
+  const sc = all.map(v => { const t = toks(v.label + ' ' + v.set.replace(/^One Piece( Japanese)?/i, '')); let n = 0; t.forEach(w => { if (mine.has(w)) n++; }); return {v, n, k:n + (v.jp === jpWanted ? .5 : 0)}; }).sort((a, b) => b.k - a.k);
+  if (sc[0].n >= 1 && (sc.length < 2 || sc[0].k > sc[1].k)) return {...sc[0].v, guess:1};
+  const vs = all.filter(v => !v.jp); if (vs.length === 1) return vs[0]; // une seule variante spéciale possible
+  const vj = all.filter(v => v.jp); if (!vs.length && vj.length === 1) return vj[0]; // exclusivité japonaise
+  return null;
+}
 /* dernier recours : l'illustration de base de la carte (même numéro), marquée « image approchée » */
 let apxFor = null, apxMap = null;
 App.opApprox = id => { const c = App.card('onepiece', id); const code = c && opCode(c.n); const o = S.cat.onepiece?.opi; if (!code || !o?.m) return null;
