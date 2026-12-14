@@ -4,6 +4,8 @@ name: Mise à jour et publication
 on:
   schedule:
     - cron: "40 4 * * *"   # tous les jours vers 5h40 (heure de Paris en hiver)
+    - cron: "17 1 * * *"   # filet de sécurité : GitHub saute parfois des lancements programmés
+    - cron: "47 12 * * *"  # et une mise à jour en milieu de journée
   push:
     branches: [main]
   workflow_dispatch:        # bouton « Run workflow » pour lancer à la main
