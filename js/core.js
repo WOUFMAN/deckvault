@@ -60,7 +60,7 @@ App.fixLangs = async g => { S._lf = S._lf || {}; if (S._lf[g] || !S.cat[g]) retu
 App.boxIsJP = id => { const cat = S.cat.onepiece; const src = cat?.src?.[id]; if (!src || !App.opPick) return false;
   cat._boxjp = cat._boxjp || {}; if (src in cat._boxjp) return cat._boxjp[src];
   let jp = 0, en = 0; for (const [k, v] of Object.entries(cat.src)) { if (v !== src) continue; const p = App.opPick(+k); if (p) p.jp ? jp++ : en++; }
-  return cat._boxjp[src] = jp > 0 && en === 0; };
+  return cat._boxjp[src] = jp >= 1 && jp >= 2 * en; };
 App.langOpts = (cur, list=App.LANGS) => list.map(x => `<option value="${x}" ${cur === x ? 'selected' : ''}>${x} · ${App.LANG_N[x] || x}</option>`).join('');
 /* langues dans lesquelles une carte existe, d'après son extension Cardmarket */
 App.langsFor = (g, c) => {
