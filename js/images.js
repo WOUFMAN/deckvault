@@ -104,8 +104,24 @@ const PC_IMG = 'https://storage.googleapis.com/images.pricecharting.com/';
 const PC_STD = /^(|alternate art|manga( art)?|parallel)$/i;
 App.opVariants = id => { const c = App.card('onepiece', id); const code = c && (opCode(c.n) || '#' + c.n.replace(/\s*\(V\.\s*\d+\)/, '').trim().toLowerCase()); const o = S.cat.onepiece?.opi;
   return code && o && o.pc && o.pc[code] ? o.pc[code].filter(v => /^One Piece/i.test(v[1] || '')).map(([label, set, h]) => ({label, set, h, jp:/japanese|chinese/i.test(set)})) : []; };
+/* choix de l'image PriceCharting d'une fiche sans image exacte (avec cache) */
+let pkCache = new Map(), pkFor = null, pkUser = null;
 App.opPick = id => {
   const u = S.prof?.imgPick?.[id]; if (u) return {label:u[0], h:u[1], user:1};
+  const o = S.cat.onepiece?.opi; if (!o || o.m?.[id]) return null;
+  if (pkFor !== o || pkUser !== S.prof?.imgPick) { pkCache = new Map(); pkFor = o; pkUser = S.prof?.imgPick; }
+  if (pkCache.has(+id)) return pkCache.get(+id);
+  // les fiches ajoutées en même temps dans une même extension « fourre-tout » viennent du même coffret :
+  // si une voisine est identifiée (ex. « Base Shop »), on prend la variante du même nom
+  let r = null; const c = App.card('onepiece', id);
+  if (c) { const vs = App.opVariants(id); const nb = (S.cat.onepiece.expCards[c.e] || []).filter(x => x.id !== c.id && Math.abs(x.id - c.id) <= 12);
+    const labs = {}; nb.forEach(x => { const l = S.cat.onepiece.src?.[x.id] || basePick(x.id)?.label; if (l) labs[norm(l)] = (labs[norm(l)] || 0) + 1; });
+    const hit = vs.filter(v => v.label && labs[norm(v.label)]).sort((a, b) => labs[norm(b.label)] - labs[norm(a.label)] || a.jp - b.jp)[0];
+    if (hit) r = {...hit, batch:1}; }
+  if (!r) r = basePick(id);
+  pkCache.set(+id, r); return r;
+};
+function basePick(id){
   const o = S.cat.onepiece?.opi; if (!o || o.m?.[id]) return null;
   const all = App.opVariants(id).filter(v => !PC_STD.test(v.label)); const vs = all.filter(v => !v.jp);
   if (vs.length === 1) return vs[0]; // une seule variante spéciale possible : on la prend
