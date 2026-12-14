@@ -50,10 +50,17 @@ App.CONDS = [['MT','Mint'],['NM','Near Mint'],['EX','Excellent'],['GD','Good'],[
 App.CCOEF = {MT:1, NM:1, EX:.85, GD:.7, LP:.6, PL:.45, PO:.3};
 App.LANGS = ['FR','EN','JP','DE','IT','ES','PT','KO','ZH','TW'];
 App.LANG_N = {FR:'Français', EN:'Anglais', JP:'Japonais', DE:'Allemand', IT:'Italien', ES:'Espagnol', PT:'Portugais', KO:'Coréen', ZH:'Chinois simplifié', TW:'Chinois traditionnel'};
+/* cartes exclusives asiatiques enregistrées dans une langue impossible : on corrige une fois */
+App.fixLangs = async g => { S._lf = S._lf || {}; if (S._lf[g] || !S.cat[g]) return; S._lf[g] = 1; const docs = {};
+  App.lines(g).forEach(l => { if (l.s) return; const c = App.card(g, l.p); if (!c) return; const al = App.langsFor(g, c); if (al.includes('EN') || al.includes(l.l)) return;
+    (docs[l.doc] = docs[l.doc] || []).push([l.lid, al[0]]); });
+  for (const d in docs) { const doc = S.coll[d]; const items = {...doc.items}; docs[d].forEach(([lid, lg]) => { items[lid] = {...items[lid], l:lg}; }); S.coll[d] = {...doc, items}; await Store.set(App.uPath(S.me, 'coll/' + d), S.coll[d]); }
+  const n = Object.values(docs).flat().length; if (n) { App.toast(n + ' carte(s) exclusive(s) asiatique(s) passée(s) en ' + Object.values(docs)[0][0][1]); App.rerender(); } };
 App.langOpts = (cur, list=App.LANGS) => list.map(x => `<option value="${x}" ${cur === x ? 'selected' : ''}>${x} · ${App.LANG_N[x] || x}</option>`).join('');
 /* langues dans lesquelles une carte existe, d'après son extension Cardmarket */
 App.langsFor = (g, c) => {
-  const n = (c ? App.expName(g, c.e) + ' ' + (S.cat[g]?.src?.[c.id] || '') + ' ' + (c.n || '') : '');
+  const pk = g === 'onepiece' && c && App.opPick ? App.opPick(c.id) : null; // variante PriceCharting (ex. « One Piece Japanese Promo »)
+  const n = (c ? App.expName(g, c.e) + ' ' + (S.cat[g]?.src?.[c.id] || '') + ' ' + (c.n || '') + ' ' + (pk ? pk.label + ' ' + (pk.set || '') + (pk.jp ? ' japanese' : '') : '') : '');
   if (/chinese|simplified/i.test(n)) return ['ZH', 'TW'];
   if (/korean/i.test(n)) return ['KO'];
   if (/non-english|japanese|japan/i.test(n)) return g === 'onepiece' ? ['JP', 'ZH', 'TW', 'KO'] : ['JP'];

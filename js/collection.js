@@ -15,7 +15,7 @@ App.views.collection = () => {
   const gtabs = App.gameList().map(k => `<button class="tab ${k === g ? 'on' : ''}" data-act="cGame" data-g="${k}">${esc(GAMES[k].name)}</button>`).join('');
   const sub = [['cards', t('Cartes')], ['sealed', t('Scellé')], ['sets', t('Extensions')], ['wish', t('Wishlist')], ['trade', t('Échanges')], ['binders', t('Classeurs')], ['alerts', t('Alertes de prix')]]
     .map(([k, l]) => `<button class="tab ${k === tab ? 'on' : ''}" data-act="cTab" data-t="${k}">${l}</button>`).join('');
-  const ok = need(g);
+  const ok = need(g); if (ok && !S._lf?.[g]) setTimeout(() => App.fixLangs(g), 0);
   const v = ok ? App.collValue(g) : 0, cost = ok ? App.collCost(g) : 0;
   const lines = App.lines(g);
   const head = `<div class="hero"><small>${esc(GAMES[g].name)} · ${sum(lines.filter(l => !l.s).map(l => l.q || 0))} cartes · ${sum(lines.filter(l => l.s).map(l => l.q || 0))} scellés</small><div class="big">${ok ? money(v) : '…'}</div>${cost ? `<div class="chg">Payé ${money(cost)} · plus-value ${money(v - cost, {sign:true})}</div>` : ''}</div>
