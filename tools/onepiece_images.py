@@ -306,6 +306,38 @@ def main():
             r[1] = V_NAME.sub("(V.%d)" % rv, r[1]); nfix += 1
     print("Numéros de version corrigés : %d" % nfix)
     g["src"] = {pid: lab for pid, lab in labels.items() if lab != re.sub(r"\s*\([^)]*\)$", "", re.sub(r"^[A-Z]{2,4}\d{1,3}(?: · | )", "", exps.get(str(products[pid][1]), "")))}
+    # cartes de coffrets : Cardmarket ajoute les cartes d'un coffret juste avant (ou après) le coffret lui-même.
+    # Pour les fiches sans provenance connue, on prend le nom du produit scellé voisin (ex. « Base Shop Limited Card Collection Vol.1 »).
+    seal = sorted((int(r[0]), r[1]) for r in g.get("sealed", []))
+    sids = [x[0] for x in seal]
+    import bisect
+    def box_name(n):
+        return re.sub(r"\s*\((English|Japanese|Asia|Non-English)[^)]*\)\s*$", "", re.sub(r"(?i)^one piece( card game)?\s+", "", n)).strip()
+    singles = sorted(int(r[0]) for r in g["cards"])
+    sset = set(singles)
+    nbox = 0
+    for r in g["cards"]:
+        pid = int(r[0])
+        if str(pid) in g["src"] or str(pid) in labels:
+            continue
+        en = exps.get(str(r[2]), "")
+        if not re.search(r"(?i)coffrets|promo|special|premium|misc", en):
+            continue
+        # le coffret qui suit la série de cartes consécutives
+        x = pid
+        while any(x + k in sset for k in (1, 2, 3)):
+            x = next(x + k for k in (1, 2, 3) if x + k in sset)
+            if x - pid > 40:
+                break
+        i = bisect.bisect_right(sids, x)
+        if i < len(sids) and 0 < sids[i] - x <= 4 and sids[i] - pid <= 40:
+            bn = box_name(seal[i][1])
+            if re.search(r"(?i)\bdon!!", bn) != bool(re.match(r"(?i)don!!", r[1])):
+                continue  # un pack de DON!! ne contient que des DON!! (et inversement)
+            if re.search(r"(?i)playmat|sleeve|binder|deck case|storage|card case", bn) and not re.search(r"(?i)card", bn.replace("Card Case", "")):
+                continue  # accessoires
+            g["src"][str(pid)] = bn; nbox += 1
+    print("Cartes rattachées à leur coffret : %d" % nbox)
     json.dump(g, open(gfile, "w"), ensure_ascii=False, separators=(",", ":"))
     print("Noms précis : %d extensions renommées, %d cartes avec leur coffret d'origine" % (
         sum(1 for e in by_exp if str(e) in exps), len(g["src"])))
