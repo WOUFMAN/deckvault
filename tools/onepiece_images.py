@@ -119,15 +119,21 @@ def match(products, pages, prices=None):
             slug = exp2slug.get(exp)
             a = [o for o in ours if o[1] == exp]
             b = [x for x in pg["v"] if x[1] == slug] if slug else []
-            if len(a) < 2 or not b or any(len(x) < 5 or x[4] is None for x in b) or any(prices.get(o[0]) is None for o in a):
+            if len(a) < 2 or not b:
+                continue
+            full = not any(len(x) < 5 or x[4] is None for x in b) and not any(prices.get(o[0]) is None for o in a)
+            # versions sans prix d'un côté ou de l'autre : on apparie quand même celles qui en ont un, au plus proche
+            b = [x for x in b if len(x) >= 5 and x[4] is not None]
+            a_p = [o for o in a if prices.get(o[0]) is not None]
+            if not b or not a_p:
                 continue
             pairs = []
-            if len(a) == len(b):
+            if full and len(a) == len(b):
                 pairs = list(zip(sorted(a, key=lambda o: prices[o[0]]), sorted(b, key=lambda x: x[4])))
             else:
                 import math
                 free = list(b)
-                for o in sorted(a, key=lambda o: -prices[o[0]]):
+                for o in sorted(a_p, key=lambda o: -prices[o[0]]):
                     if not free:
                         break
                     x = min(free, key=lambda x: abs(math.log((prices[o[0]] + .05) / (x[4] + .05))))
@@ -141,7 +147,7 @@ def match(products, pages, prices=None):
                     realv[o[0]] = x[2]
                 done.add(o[0])
             for o in a:
-                if o[0] not in done:
+                if o[0] not in done and full:
                     out[o[0]] = ""; done.add(o[0])
         for pid, exp, V in ours:
             if pid in done:
