@@ -173,6 +173,12 @@ const layout = (b, seq) => {
 };
 const faceName = (b, i) => { const ds = b.ds !== false; const sheet = ds ? Math.floor(i / 2) + 1 : i + 1; return `Feuille ${sheet}${ds ? (i % 2 ? ' · verso' : ' · recto') : ''}`; };
 
+/* classeur d'un ami, en lecture seule : on affiche son classeur avec ses cartes */
+App.friendBinderHTML = (g, binders, coll, id) => {
+  const save = {prof:S.prof, coll:S.coll, sub:S.sub};
+  S.prof = {...(save.prof || {}), binders}; S.coll = coll; S.sub = {...save.sub, cg:g, bid:id, bedit:null, bdraft:null, bsel:null, ball:true};
+  try { return planner(g, id); } finally { S.prof = save.prof; S.coll = save.coll; S.sub = save.sub; }
+};
 /* ---------- vue assistant ---------- */
 function planner(g, id){
   const bs = S.prof?.binders || []; let b = bs.find(x => x.id === id);

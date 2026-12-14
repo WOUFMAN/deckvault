@@ -101,6 +101,13 @@ App.views.ami = () => { App.onDraw(async () => { const u = await byCode(S.arg); 
   el.innerHTML = `<div class="card" style="text-align:center"><div style="display:flex;justify-content:center">${avatar(u, u.id)}</div><h2 style="margin-top:8px">${esc(u.pseudo)}</h2>${(S.prof?.friends || []).includes(u.id) ? '<p>Demande déjà envoyée ou déjà amis.</p>' : `<button class="b p" data-act="addFriendCode" data-code="${esc(u.code)}">Ajouter en ami</button>`}</div>`; });
   return `<h1>Ajouter un ami</h1><div id="amiB"><div class="empty">Recherche…</div></div>`; };
 
+App.act.fbOpen = async el => { const f = S._fbin; const b = f?.binders[+el.dataset.i]; if (!b) return; const g = b.g || 'onepiece'; await App.loadCat(g).catch(() => {});
+  let html = ''; try { html = App.friendBinderHTML(g, f.binders, f.coll, b.id); } catch (e) { html = '<div class="empty">Impossible d’afficher ce classeur.</div>'; }
+  App.modal(`<div class="robin">${html}</div>`);
+  const r = document.querySelector('#mbody .robin'); if (!r) return;
+  r.querySelectorAll('[data-act]').forEach(e => { const a = e.dataset.act; if (a === 'bPkMenu') e.dataset.act = 'cardInfo'; else if (!['cardInfo', 'zoomCard'].includes(a)) e.remove(); });
+  r.querySelectorAll('select, input, label, .note, .tips, [draggable]').forEach(e => { if (e.tagName === 'SELECT' || e.tagName === 'INPUT' || e.tagName === 'LABEL' || e.classList.contains('note') || e.classList.contains('tips')) e.remove(); else e.removeAttribute('draggable'); });
+  App.scanImgs?.(); };
 /* ---------- profil d'un joueur : #joueur-CODE ---------- */
 S.sub.jt = S.sub.jt || 'res';
 App.views.joueur = () => { App.onDraw(drawPlayer); return `<a href="#social" class="b s">← ${t('Social')}</a><div id="plB" style="margin-top:10px"><div class="empty">Chargement du profil…</div></div>`; };
@@ -124,7 +131,7 @@ async function drawPlayer(){
   const mw = new Set(myWish.map(w => base(w.g, w.p, w.n))), tw = new Set(theirWish.map(w => base(w.g, w.p, w.n)));
   const forMe = theirTrade.filter(l => mw.has(base(l.g, l.p, l.n))), forThem = myTrade.filter(l => tw.has(base(l.g, l.p, l.n)));
   const tab = S.sub.jt;
-  const tabs = [['res', 'Résultats', pv.showTours !== false], ['coll', 'Collection', pv.showColl !== false], ['wish', 'Wishlist', true], ['trade', 'À l’échange', true], ['decks', 'Decks', pv.showDecks !== false]].filter(x => x[2] || me);
+  const tabs = [['res', 'Résultats', pv.showTours !== false], ['coll', 'Collection', pv.showColl !== false], ['wish', 'Wishlist', true], ['trade', 'À l’échange', true], ['decks', 'Decks', pv.showDecks !== false], ['binders', 'Classeurs', pv.showColl !== false && (d.prof?.binders || []).length]].filter(x => x[2] || (me && x[0] !== 'binders'));
   const lineL = ls => `<div class="list">${ls.slice(0, 300).map(l => { const c = App.card(l.g, l.p); return `<button class="li" data-act="cardInfo" data-g="${l.g}" data-p="${l.p}">${App.thumb(l.g, l.p, c?.n || l.n, 'sm', l.l) || App.gdot(l.g)}<span class="t"><b>${l.q > 1 ? l.q + '× ' : ''}${esc(c?.n || l.n)}</b><small>${esc(c ? App.expName(l.g, c.e) : '')} · ${esc(l.l || '')} ${esc(l.c || '')}</small></span><span class="v">${pv.showValue === false && !me ? '' : money(App.unit(l.g, l))}</span></button>`; }).join('') || '<div class="empty">Rien ici.</div>'}</div>`;
   let body = '';
   if (tab === 'res') body = `<div class="list">${(d.tours || []).filter(x => x.type !== 'Playtest').sort((a, b) => (b.date || '').localeCompare(a.date || '')).map(x => `<div class="li">${App.gdot(x.g)}<span class="t"><b>${esc(x.name || x.type)}</b><small>${App.fmtDate(x.date)} · ${esc(x.deckName || '')}</small></span><span class="v">${App.rec(x)}${x.rank ? `<small class="mute" style="display:block">${x.rank}${x.players ? '/' + x.players : ''}</small>` : ''}</span></div>`).join('') || '<div class="empty">Aucun tournoi.</div>'}</div>`;
@@ -136,6 +143,8 @@ async function drawPlayer(){
     }
   if (tab === 'wish') body = `<div class="list">${theirWish.map(w => { const c = App.card(w.g, w.p); return `<button class="li" data-act="cardInfo" data-g="${w.g}" data-p="${w.p}">${App.gdot(w.g)}<span class="t"><b>${w.q > 1 ? w.q + '× ' : ''}${esc(c?.n || w.n)}</b><small>${esc(c ? App.expName(w.g, c.e) : '')}</small></span><span class="v">${money(App.basePrice(w.g, w.p))}</span></button>`; }).join('') || '<div class="empty">Wishlist vide.</div>'}</div>`;
   if (tab === 'trade') body = lineL(theirTrade);
+  if (tab === 'binders') { S._fbin = {binders:d.prof?.binders || [], coll:Object.fromEntries((d.coll || []).map(x => [x.id || (x.g + '-' + x.e), x]))};
+    body = `<div class="list">${S._fbin.binders.map((b, i) => `<button class="li" data-act="fbOpen" data-i="${i}">${App.gdot(b.g)}<span class="t"><b>${esc(b.name || 'Classeur')}</b><small>${esc(GAMES[b.g]?.name || '')} · ${b.fmt || 9} cases par page · ${b.sheets || 20} feuilles</small></span><span class="mute">Voir →</span></button>`).join('') || '<div class="empty">Aucun classeur.</div>'}</div>`; }
   if (tab === 'decks') body = `<div class="list">${(d.decks || []).map(dk => `<div class="li">${App.gdot(dk.g)}<span class="t"><b>${esc(dk.name)}</b><small>${esc(GAMES[dk.g]?.name || '')} · ${esc(dk.fmt || '')} · ${sum((dk.cards || []).map(c => c.q))} cartes</small></span><button class="b s p" data-act="viewDeck" data-uid="${esc(u.id)}" data-id="${esc(dk.id)}">Voir</button><button class="b s" data-act="copyDeck" data-uid="${esc(u.id)}" data-id="${esc(dk.id)}">Copier</button></div>`).join('') || '<div class="empty">Aucun deck.</div>'}</div>`;
   el.innerHTML = `<div class="hero" style="margin-top:0;border-radius:var(--r);margin-left:0;margin-right:0"><div class="row">${avatar(u, u.id)}<div><h1 style="margin:0">${esc(u.pseudo)}</h1><small>${(u.games || []).map(g => GAMES[g]?.name).filter(Boolean).join(' · ')}</small></div></div>
   <div class="row" style="margin-top:12px;gap:18px">${pv.showValue === false && !me ? '' : `<div><div class="big" style="font-size:30px">${money(val, {round:true})}</div><small>collection</small></div>`}<div><div class="big" style="font-size:30px">${st.m ? st.wr + ' %' : '–'}</div><small>${st.m} matchs</small></div><div><div class="big" style="font-size:30px">${st.tours}</div><small>tournois · ${st.firsts} gagnés</small></div></div></div>
