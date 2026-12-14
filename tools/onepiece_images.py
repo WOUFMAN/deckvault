@@ -104,7 +104,8 @@ def match(products, pages, prices=None):
                     votes[o[1]][x[1]] += 1.0 / (len(a) * len(b))
     exp2slug = {e: c.most_common(1)[0][0] for e, c in votes.items()}
     match.votes = votes
-    out, labels, realv = {}, {}, {}
+    out, labels, realv, slugs = {}, {}, {}, {}
+    match.slugs = slugs
     prices = prices or {}
     for code, ours in by_code.items():
         pg = pages.get(code)
@@ -133,7 +134,7 @@ def match(products, pages, prices=None):
                     if abs(math.log((prices[o[0]] + .05) / (x[4] + .05))) < 0.9:
                         pairs.append((o, x)); free.remove(x)
             for o, x in pairs:
-                out[o[0]] = "%s/%s%s" % (folder, code, "_p%d" % x[0] if x[0] else "")
+                out[o[0]] = "%s/%s%s" % (folder, code, "_p%d" % x[0] if x[0] else ""); slugs[o[0]] = x[1]
                 if x[3]:
                     labels[o[0]] = x[3]
                 if x[2]:
@@ -150,7 +151,7 @@ def match(products, pages, prices=None):
                 cand = [x for x in cand if x[1] == exp2slug[exp]]  # sinon impression inconnue de Limitless : pas d'image plutôt qu'une fausse
             if len({x[0] for x in cand}) == 1:
                 v = cand[0][0]
-                out[pid] = "%s/%s%s" % (folder, code, "_p%d" % v if v else "")
+                out[pid] = "%s/%s%s" % (folder, code, "_p%d" % v if v else ""); slugs[pid] = cand[0][1]
                 if exp in exp2slug and len(cand[0]) > 3 and cand[0][3]:
                     labels[pid] = cand[0][3]
             else:
@@ -285,9 +286,12 @@ def main():
     for pid, lab in labels.items():
         labs_by_exp[products[pid][1]][lab] += 1
     nexp = Counter(p[1] for p in products.values())
-    for e, cnt in getattr(match, "votes", {}).items():
+    by_e = defaultdict(Counter)
+    for pid, sl in getattr(match, "slugs", {}).items():
+        by_e[products[pid][1]][sl] += 1
+    for e, cnt in by_e.items():
         slug, w = cnt.most_common(1)[0]; tot = sum(cnt.values())
-        if w < 2 or w / tot < 0.6 or w < 0.3 * nexp.get(e, 0):
+        if w < 3 or w / tot < 0.9:
             continue
         nice = slug.replace("-", " ")
         for lab, _ in labs_by_exp[e].most_common():  # même nom avec la ponctuation de Limitless
@@ -340,7 +344,7 @@ def main():
         i = bisect.bisect_right(sids, x)
         if i < len(sids) and 0 < sids[i] - x <= 4 and sids[i] - pid <= 40:
             bn = box_name(seal[i][1])
-            if re.search(r"(?i)\bdon!!", bn) != bool(re.match(r"(?i)don!!", r[1])):
+            if bool(re.search(r"(?i)\bdon!!", bn)) != bool(re.match(r"(?i)don!!", r[1])):
                 continue  # un pack de DON!! ne contient que des DON!! (et inversement)
             if re.search(r"(?i)playmat|sleeve|binder|deck case|storage|card case", bn) and not re.search(r"(?i)card", bn.replace("Card Case", "")):
                 continue  # accessoires
@@ -348,7 +352,7 @@ def main():
     print("Cartes rattachées à leur coffret : %d" % nbox)
     json.dump(g, open(gfile, "w"), ensure_ascii=False, separators=(",", ":"))
     print("Noms précis : %d extensions renommées, %d cartes avec leur coffret d'origine" % (
-        sum(1 for e in getattr(match, 'votes', {}) if str(e) in exps), len(g["src"])))
+        len(by_e), len(g["src"])))
 
 
 if __name__ == "__main__":
