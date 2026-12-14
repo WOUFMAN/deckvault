@@ -224,3 +224,16 @@ input:focus,select:focus,textarea:focus{border-color:color-mix(in oklab,var(--br
 #modal{background:rgb(5 5 10/.6);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 #view>*{animation:rise .35s ease both}#view>*:nth-child(2){animation-delay:.04s}#view>*:nth-child(3){animation-delay:.08s}#view>*:nth-child(n+4){animation-delay:.12s}
+/* classeur : glisser-déposer */
+.pages .pk{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}.pages .pk img{-webkit-user-drag:none;pointer-events:none}
+.pages .pk[data-f]:not(.empty-pk){cursor:grab}
+.pkghost{position:fixed!important;left:0;top:0;z-index:999;pointer-events:none;margin:0;box-shadow:0 22px 44px -10px rgb(0 0 0/.6),0 0 0 2px var(--brand);border-radius:8px;opacity:.95;transition:none}
+body.pkdragging{cursor:grabbing;-webkit-user-select:none;user-select:none}body.pkdragging .pages .pk{cursor:grabbing}
+.pages .pk.over{outline:3px dashed var(--brand);outline-offset:2px;transform:scale(1.04);transition:transform .12s}
+.pages .pk.sel{opacity:.35}
+.bedit{position:sticky;top:64px;z-index:30;margin-top:10px;background:color-mix(in oklab,var(--bg2) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 14px 30px -18px rgb(0 0 0/.6)}
+.bedit .seg{flex-wrap:wrap}
+.bdrop{margin-top:8px;padding:9px;border:2px dashed color-mix(in oklab,var(--loss) 60%,transparent);border-radius:12px;text-align:center;font-size:13px;color:var(--mute)}
+.bdrop.over{background:color-mix(in oklab,var(--loss) 18%,transparent);color:var(--ink);border-style:solid}
+.bhint{font-size:13px;margin:10px 0 0}
+@media(max-width:520px){.bedit{top:56px;padding:10px}.bedit>small{display:none}}
