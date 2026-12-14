@@ -43,7 +43,7 @@ const R = {
   onepiece: async c => {
     // correspondance exacte construite chaque nuit depuis Limitless TCG (fiche Cardmarket -> impression)
     const pick = App.opPick(c.id);
-    if (pick) return PC_IMG + pick.h + '/240.jpg';
+    if (pick) return pickUrl(pick);
     const code = opCode(c.n); if (!code) return '';
     const om = await opMap();
     if (om && om.m && om.m[c.id]) return 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/' + om.m[c.id] + '_EN.webp';
@@ -146,17 +146,32 @@ App.opIsApprox = id => { const o = S.cat.onepiece?.opi; return !!(o && !o.m?.[id
 App.opStamp = o => { const t = o?.st?.t; if (!t || LS.get('dv_opt', 0) === t) return; Object.keys(cache).forEach(k => { if (k.startsWith('onepiece:')) delete cache[k]; }); saveCache(); LS.set('dv_opt', t); };
 App.forgetImg = (g, id) => { delete cache[key(g, id)]; saveCache(); };
 /* choix manuel de l'image parmi les variantes PriceCharting */
-App.pickImg = id => {
-  const vs = App.opVariants(id); const cur = S.prof?.imgPick?.[id]; const c = App.card('onepiece', id);
+const LIM = 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/';
+const pickUrl = p => String(p.h).startsWith('L:') ? LIM + p.h.slice(2) + '_EN.webp' : PC_IMG + p.h + '/240.jpg';
+/* choix manuel de l'image : variantes connues de la carte + recherche libre (nom, coffret ou numéro, ex. ST01-001) */
+App.pickImg = (id, q='') => {
+  const o = S.cat.onepiece?.opi || {}; const cur = S.prof?.imgPick?.[id]; const c = App.card('onepiece', id);
+  let vs = App.opVariants(id).map(v => ({...v, k:v.h}));
+  const nq = norm(q).trim();
+  if (nq) { const words = nq.split(/\s+/); const seen = new Set(); vs = [];
+    const code = (q.toUpperCase().match(/[A-Z]{1,4}\d{0,3}-\d{2,4}/) || [])[0];
+    if (code) { // toutes les impressions Limitless connues de ce numéro
+      const paths = new Set(Object.values(o.m || {}).filter(p => p && p.split('/')[1]?.replace(/_p\d+$/, '') === code)); if (!paths.size && /^(OP|ST|EB|PRB|P)\d*$/.test(code.split('-')[0])) paths.add(code.split('-')[0] + '/' + code);
+      [...paths].sort().forEach(p => { vs.push({label:(p.match(/_p(\d+)$/) ? 'Impression ' + p.match(/_p(\d+)$/)[1] : 'Impression de base') + ' · ' + code, set:'Limitless TCG', h:'L:' + p, k:'L:' + p, jp:false}); }); }
+    for (const [key, list] of Object.entries(o.pc || {})) for (const [label, set, h] of list) {
+      if (seen.has(h)) continue; const t = norm(key + ' ' + label + ' ' + set); if (!words.every(w => t.includes(w))) continue;
+      seen.add(h); vs.push({label:(label || 'Version normale') + (key.startsWith('#') ? '' : ' · ' + key), set, h, k:h, jp:/japanese|chinese/i.test(set)}); if (vs.length > 150) break; } }
   vs.sort((a, b) => a.jp - b.jp || PC_STD.test(a.label) - PC_STD.test(b.label));
-  App.modal(`<h2>Choisir l'image</h2><p class="mute">${esc(c?.n || '')} : touche la version que tu possèdes. Images et noms de variantes : PriceCharting.</p>
-  <div class="cgrid">${vs.map((v, i) => `<button class="ccard${cur && cur[1] === v.h ? ' on' : ''}" data-i="${i}"><img class="cimg" src="${PC_IMG + v.h}/240.jpg" alt="" loading="lazy" referrerpolicy="no-referrer"><b>${esc(v.label || 'Version normale')}</b><small class="mute">${esc(v.set)}</small></button>`).join('')}</div>
+  App.modal(`<h2>Choisir l'image</h2><p class="mute">${esc(c?.n || '')} : touche la version que tu possèdes. Si elle n'est pas là, cherche-la par nom, coffret ou numéro de carte (ex. « rainbow », « flagship », « ST01-001 »).</p>
+  <input id="piQ" placeholder="Chercher une autre version…" value="${esc(q)}" style="width:100%;margin:6px 0 10px">
+  <div class="cgrid">${vs.map((v, i) => `<button class="ccard${cur && cur[1] === v.h ? ' on' : ''}" data-i="${i}"><img class="cimg" src="${esc(pickUrl(v))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="if(!this.dataset.fb&&this.src.includes('_EN.webp')){this.dataset.fb=1;this.src=this.src.replace('_EN.webp','_JP.webp')}"><b>${esc(v.label || 'Version normale')}</b><small class="mute">${esc(v.set)}</small></button>`).join('') || '<div class="empty">Aucune version trouvée. Essaie un autre mot ou le numéro de la carte.</div>'}</div>
   <div class="row" style="margin-top:12px">${cur ? '<button class="b" id="piClr">Retirer mon choix</button>' : ''}<button class="b" id="piX">Annuler</button></div>`);
   const save = async val => { const ip = {...(S.prof?.imgPick || {})}; if (val) ip[id] = val; else delete ip[id];
     await App.saveProf({imgPick:ip}); App.forgetImg('onepiece', id); App.close(); App.render(); };
-  document.querySelectorAll('.modal .ccard[data-i], #modal .ccard[data-i]').forEach(b => b.onclick = () => { const v = vs[+b.dataset.i]; save([v.label || 'Version normale', v.h, v.set || '']); });
+  document.querySelectorAll('#mbody .ccard[data-i]').forEach(b => b.onclick = () => { const v = vs[+b.dataset.i]; save([v.label || 'Version normale', v.h, v.set || '']); });
   const clr = document.getElementById('piClr'); if (clr) clr.onclick = () => save(null);
   document.getElementById('piX').onclick = () => App.close();
+  let tm; const qi = document.getElementById('piQ'); qi.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { App.pickImg(id, qi.value); const n = document.getElementById('piQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 300); };
 };
 let pkMapP = null;
 let pkMapV = null;
@@ -210,10 +225,12 @@ App.resolveImg = (g, id) => {
 };
 /* vignette : <img> si connue, sinon carte stylisée remplacée dès que l'image est trouvée */
 /* version japonaise de l'image One Piece pour les cartes en japonais (repli sur l'anglaise si absente) */
+/* une impression peut n'exister qu'en japonais (ou qu'en anglais) chez Limitless : on essaie l'autre langue */
+const altUrl = u => /\/one-piece\/.*_EN\.webp$/.test(u) ? u.replace(/_EN\.webp$/, '_JP.webp') : /\/one-piece\/.*_JP\.webp$/.test(u) ? u.replace(/_JP\.webp$/, '_EN.webp') : '';
 const langUrl = (u, lang) => lang === 'JP' && /\/one-piece\/.*_EN\.webp$/.test(u) ? u.replace(/_EN\.webp$/, '_JP.webp') : u;
 /* adresse connue tout de suite (sans attendre) : évite l'affichage provisoire */
 const syncUrl = (g, id) => {
-  if (g === 'onepiece') { const p = App.opPick?.(id); if (p) return PC_IMG + p.h + '/240.jpg'; const m = S.cat.onepiece?.opi?.m?.[id] || App.opApprox?.(id); return m ? 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/' + m + '_EN.webp' : null; }
+  if (g === 'onepiece') { const p = App.opPick?.(id); if (p) return pickUrl(p); const m = S.cat.onepiece?.opi?.m?.[id] || App.opApprox?.(id); return m ? 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/' + m + '_EN.webp' : null; }
   if (g === 'pokemon' && !pkMapP) pkMap();
   if (g === 'pokemon' && pkMapV && pkMapV[id]) return 'https://assets.tcgdex.net/en/' + pkMapV[id] + '/low.webp';
   return null;
@@ -223,7 +240,7 @@ App.thumb = (g, id, name, cls='', lang='') => {
   if (!lang && g === 'onepiece') { const c = App.card(g, id); if (c && /non-english|japanese/i.test(App.expName(g, c.e))) lang = 'JP'; } // fiche des éditions asiatiques
   const u0 = App.imgUrl(g, id) || syncUrl(g, id);
   if (u0) { const u = langUrl(u0, lang);
-    const fb = u !== u0 ? `if(!this.dataset.fb){this.dataset.fb=1;this.src='${esc(u0)}';return;}` : '';
+    const alt = altUrl(u); const fb = alt ? `if(!this.dataset.fb){this.dataset.fb=1;this.src='${esc(alt)}';return;}` : '';
     const apx = g === 'onepiece' && App.opIsApprox(id) ? `<i class="apx" title="Image approchée : cette version précise n’a pas d’image connue. Ouvre la carte puis « Changer l’image » pour choisir la bonne.">≈</i>` : '';
     return apx + `<img class="cimg ${cls}" src="${esc(u)}" alt="${esc(name || '')}" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="--gc:${GAMES[g]?.c || '#888'}" onerror="${fb}this.replaceWith(Object.assign(document.createElement('span'),{className:'cimg ph ${cls}',textContent:this.alt,style:this.getAttribute('style')}))">`; }
   return `<span class="cimg ph ${cls}" data-img="${esc(g)}:${esc(id)}"${lang ? ` data-lang="${esc(lang)}"` : ''} style="--gc:${GAMES[g]?.c || '#888'}">${esc(App.baseName(name || '').slice(0, 40))}</span>`;
@@ -234,7 +251,7 @@ function load(el){
   const [g, id] = el.dataset.img.split(':'); if (!R[g]) return;
   App.resolveImg(g, id).then(u => { if (!u || !el.isConnected) return; const img = new Image(); img.className = el.className.replace(/\bph\b/, '').trim(); img.alt = el.textContent; img.loading = 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
     img.onload = () => { if (el.isConnected) el.replaceWith(img); };
-    const lu = langUrl(u, el.dataset.lang); if (lu !== u) img.onerror = () => { img.onerror = null; img.src = u; };
+    const lu = langUrl(u, el.dataset.lang); const alt = altUrl(lu); if (alt) img.onerror = () => { img.onerror = null; img.src = alt; };
     img.src = lu; });
 }
 App.scanImgs = root => { (root || document).querySelectorAll('span.cimg[data-img]:not([data-seen])').forEach(el => { el.dataset.seen = 1; if (!App.IMG_GAMES.includes(el.dataset.img.split(':')[0])) return; io ? io.observe(el) : load(el); }); };
