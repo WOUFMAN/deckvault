@@ -103,6 +103,7 @@ def match(products, pages, prices=None):
                 for x in b:
                     votes[o[1]][x[1]] += 1.0 / (len(a) * len(b))
     exp2slug = {e: c.most_common(1)[0][0] for e, c in votes.items()}
+    match.votes = votes
     out, labels, realv = {}, {}, {}
     prices = prices or {}
     for code, ours in by_code.items():
@@ -278,17 +279,24 @@ def main():
     json.dump({"m": m, "pc": pcs, "st": {"pages": len(pages), "pc": len(pcs), "pc_ok": pc_ok, "pc_err": pc_err, "t": now}},
               open(os.path.join(outdir, "op_img.json"), "w"), separators=(",", ":"))
     # noms précis : extension (starter, booster...) et, pour les extensions fourre-tout, coffret d'origine de chaque carte
-    by_exp = defaultdict(list)
-    for pid, lab in labels.items():
-        by_exp[products[pid][1]].append(lab)
+    # nom des extensions : le vrai nom Cardmarket (lu dans les liens de Limitless), quand l'association est sûre
     exps = g.setdefault("exps", {})
-    for e, labs in by_exp.items():
-        top, n_top = Counter(labs).most_common(1)[0]
-        if n_top >= 0.8 * len(labs) and n_top >= 2:
-            cur = exps.get(str(e), "")
-            pre = re.match(r"^([A-Z]{2,4}\d{1,3})(?: · | )", cur)
-            suf = re.search(r"\s*\((Non-English|Asia[^)]*|English Version|Japanese|Chinese)\)$", cur)
-            exps[str(e)] = (pre.group(0) if pre and pre.group(1) not in top else "") + top + (suf.group(0) if suf else "")
+    labs_by_exp = defaultdict(Counter)
+    for pid, lab in labels.items():
+        labs_by_exp[products[pid][1]][lab] += 1
+    nexp = Counter(p[1] for p in products.values())
+    for e, cnt in getattr(match, "votes", {}).items():
+        slug, w = cnt.most_common(1)[0]; tot = sum(cnt.values())
+        if w < 2 or w / tot < 0.6 or w < 0.3 * nexp.get(e, 0):
+            continue
+        nice = slug.replace("-", " ")
+        for lab, _ in labs_by_exp[e].most_common():  # même nom avec la ponctuation de Limitless
+            if re.sub(r"[^a-z0-9]", "", lab.lower()) == re.sub(r"[^a-z0-9]", "", slug.lower()):
+                nice = lab; break
+        cur = exps.get(str(e), "")
+        pre = re.match(r"^([A-Z]{2,4}\d{1,3})(?: · | )", cur)
+        suf = re.search(r"\s*\((Non-English|Asia[^)]*|English Version|Japanese|Chinese)\)$", cur)
+        exps[str(e)] = (pre.group(0) if pre and pre.group(1) not in nice else "") + nice + (suf.group(0) if suf else "")
     art = {}
     for pid, path in m.items():
         if not path:
@@ -340,7 +348,7 @@ def main():
     print("Cartes rattachées à leur coffret : %d" % nbox)
     json.dump(g, open(gfile, "w"), ensure_ascii=False, separators=(",", ":"))
     print("Noms précis : %d extensions renommées, %d cartes avec leur coffret d'origine" % (
-        sum(1 for e in by_exp if str(e) in exps), len(g["src"])))
+        sum(1 for e in getattr(match, 'votes', {}) if str(e) in exps), len(g["src"])))
 
 
 if __name__ == "__main__":
