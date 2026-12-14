@@ -29,7 +29,7 @@ const CREWS = [
 const dots = s => s.replace(/\./g, ' ').replace(/\s+/g, ' ').trim();
 const crewIdx = {}; CREWS.forEach((c, i) => c[2].forEach(n => { n = dots(n); if (!(n in crewIdx)) crewIdx[n] = i; }));
 const charNames = Object.keys(crewIdx).sort((a, b) => b.length - a.length);
-const opCode = n => (String(n).match(/\(([A-Z]{1,4}\d{0,3}-\d{2,4})\)/) || [])[1];
+const opCode = n => (String(n).match(/\(\s*([A-Z]{1,4}\d{0,3}-\d{2,4})\s*\)/) || [])[1];
 App.opCrew = c => {
   const tr = S.cat.onepiece?.traits?.[opCode(c.n) || ''];
   if (tr) { const t = norm(tr); for (let i = 0; i < CREWS.length; i++) if (CREWS[i][1].some(k => t.includes(k))) return {i, label:CREWS[i][0], sub:tr}; }

@@ -16,7 +16,7 @@ const queues = {};
 const enqueue = (src, fn, gap) => { const q = queues[src] = queues[src] || {p:Promise.resolve()}; const r = q.p.then(fn); q.p = r.catch(() => {}).then(() => new Promise(ok => setTimeout(ok, gap))); return r; };
 const getJson = async url => { const r = await fetch(url); if (r.status === 404) return null; if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
 const vIndex = n => { const m = String(n).match(/\(V\.\s*(\d+)\)/); return m ? +m[1] : 1; };
-const opCode = n => (String(n).match(/\(([A-Z]{1,4}\d{0,3}-\d{2,4})\)/) || [])[1];
+const opCode = n => (String(n).match(/\(\s*([A-Z]{1,4}\d{0,3}-\d{2,4})\s*\)/) || [])[1];
 
 /* rang d'une version parmi les cartes du même nom dans l'extension (du moins cher au plus cher).
    Les autres sources classent aussi leurs versions par prix : on associe les versions rang par rang. */
@@ -41,10 +41,10 @@ const R = {
     return iu ? (iu.normal || iu.small || '') : '';
   }, 120),
   onepiece: async c => {
-    const code = opCode(c.n); if (!code) return '';
     // correspondance exacte construite chaque nuit depuis Limitless TCG (fiche Cardmarket -> impression)
     const pick = App.opPick(c.id);
     if (pick) return PC_IMG + pick.h + '/240.jpg';
+    const code = opCode(c.n); if (!code) return '';
     const om = await opMap();
     if (om && om.m && om.m[c.id]) return 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/' + om.m[c.id] + '_EN.webp';
     const ap = App.opApprox(c.id); if (ap) return 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/' + ap + '_EN.webp';
@@ -102,7 +102,7 @@ const opMap = () => S.cat.onepiece?.opi ? Promise.resolve(S.cat.onepiece.opi) : 
 /* One Piece : variantes PriceCharting (promos, coffrets… absents de Limitless) */
 const PC_IMG = 'https://storage.googleapis.com/images.pricecharting.com/';
 const PC_STD = /^(|alternate art|manga( art)?|parallel)$/i;
-App.opVariants = id => { const c = App.card('onepiece', id); const code = c && opCode(c.n); const o = S.cat.onepiece?.opi;
+App.opVariants = id => { const c = App.card('onepiece', id); const code = c && (opCode(c.n) || '#' + c.n.replace(/\s*\(V\.\s*\d+\)/, '').trim().toLowerCase()); const o = S.cat.onepiece?.opi;
   return code && o && o.pc && o.pc[code] ? o.pc[code].filter(v => /^One Piece/i.test(v[1] || '')).map(([label, set, h]) => ({label, set, h, jp:/japanese|chinese/i.test(set)})) : []; };
 App.opPick = id => {
   const u = S.prof?.imgPick?.[id]; if (u) return {label:u[0], h:u[1], user:1};
@@ -114,7 +114,7 @@ App.opPick = id => {
   const c = App.card('onepiece', id); if (!c || !all.length) return null;
   const STOP = new Set(['one', 'piece', 'card', 'cards', 'set', 'the', 'of', 'japanese', 'english', 'promo', 'promos', 'collection', 'version', 'non', 'coffrets', 'et', 'produits', 'speciaux', 'edition', 'vol', 'art']);
   const toks = t => new Set(norm(t).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter(w => w.length > 1 && !STOP.has(w)));
-  const mine = toks(App.expName('onepiece', c.e) + ' ' + (S.cat.onepiece?.src?.[id] || ''));
+  const mine = toks(App.expName('onepiece', c.e) + ' ' + (S.cat.onepiece?.src?.[id] || '') + (opCode(c.n) ? '' : ' ' + c.n.replace(/^don!!/i, '').replace(/\(V\.\d+\)/, '')));
   const jpWanted = /non-english|japanese/i.test(App.expName('onepiece', c.e));
   const sc = all.map(v => { const t = toks(v.label + ' ' + v.set.replace(/^One Piece( Japanese)?/i, '')); let n = 0; t.forEach(w => { if (mine.has(w)) n++; }); return {v, n: n + (v.jp === jpWanted ? .5 : 0)}; }).sort((a, b) => b.n - a.n);
   return sc[0].n >= 1 && (sc.length < 2 || sc[0].n > sc[1].n) ? {...sc[0].v, guess:1} : null;

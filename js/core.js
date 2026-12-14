@@ -266,7 +266,7 @@ App.progress = (g, n) => { const el = document.getElementById('prog-' + g); if (
 App.card = (g, id) => S.cat[g]?.byId.get(+id) || null;
 App.expName = (g, e) => S.cat[g]?.expName[e] || ('Extension n°' + e);
 /* One Piece : code d'une carte, leaders et cartes sans limite d'exemplaires */
-App.cardCode = c => ((c && c.n || '').match(/\(([A-Z]{1,4}\d{0,3}-\d{2,4})\)/) || [])[1] || '';
+App.cardCode = c => ((c && c.n || '').match(/\(\s*([A-Z]{1,4}\d{0,3}-\d{2,4})\s*\)/) || [])[1] || '';
 App.opKind = c => { const k = S.cat.onepiece?.kinds?.[App.cardCode(c)]; return k || (c && /^l(eader)?$/i.test(c.ra || '') ? 'L' : ''); };
 App.leaders = () => { const cat = S.cat.onepiece; if (!cat) return []; if (cat._leaders) return cat._leaders; const m = {};
   cat.list.forEach(c => { if (App.opKind(c) !== 'L') return; const code = App.cardCode(c); if (!m[code] || c.n.length < m[code].n.length) m[code] = c; });
