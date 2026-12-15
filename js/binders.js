@@ -7,8 +7,6 @@ const SORTS = {set:'Par extension et numéro', master:'Master set (cases vides p
 const SOURCES = {binder:'Les cartes déjà dans ce classeur', unsorted:'Mes cartes pas encore rangées', game:'Toute ma collection de ce jeu', set:'Une extension précise'};
 const numKey = c => { const s = (c && (c.nr || (c.n.match(/\(([A-Z]{0,5}\d{0,3}[a-z]?-?\d+[a-z]?)\)/) || [])[1])) || ''; const m = s.match(/(\d+)\D*$/); return [s.replace(/\d+\D*$/, ''), m ? +m[1] : 1e6]; };
 const cmpNum = (a, b) => { const x = numKey(a), y = numKey(b); return x[0].localeCompare(y[0]) || x[1] - y[1] || (a.id - b.id); };
-const RAR = ['common','commune','uncommon','peu commune','rare','double rare','super rare','ultra rare','illustration rare','special illustration rare','secret rare','hyper rare','leader','sec','sp','manga'];
-const rarIdx = r => { const i = RAR.indexOf(norm(r)); return i < 0 ? 99 : i; };
 
 /* ---------- liste des classeurs ---------- */
 App.viewBinders = g => {
@@ -56,7 +54,7 @@ function keyFns(g, units){
     master:x => ({g:+x.c.e || 0, label:App.expName(g, x.c.e), o:numKey(x.c)}),
     name:x => ({g:0, o:App.baseName(x.c.n)}),
     value:x => ({g:0, o:-x.u}),
-    rarity:x => ({g:-rarIdx(x.c.ra), label:x.c.ra || 'Rareté inconnue', o:numKey(x.c)}),
+    rarity:x => { const r = App.rarOf(g, x.c.id); return {g:-App.rarRank(r), label:r || 'Rareté inconnue', o:numKey(x.c)}; },
     date:x => ({g:0, o:x.l?.ts || x.l?.d || ''}),
     color:x => { const h = H[x.c.id]; const [i, lab] = HUEG(h); return {g:i, label:lab, o:h ? [((h[0] + 345) % 360), 100 - h[2]] : [999, 0]}; },
     artist:x => { const a = App.artistOf(g, x.c.id) || ''; return {g:a ? nk(a) : '~', label:a || 'Illustrateur inconnu', o:numKey(x.c)}; },
@@ -124,10 +122,14 @@ const planItems = (g, b0, set) => {
     const nk = a => norm(a).replace(/[^a-z0-9]/g, ''); const disp = {};
     units.forEach(x => { const a0 = App.artistOf(g, x.c.id) || ''; const a = nk(a0); disp[a] = disp[a] || a0; (m[a] = m[a] || []).push(x); });
     seq = Object.keys(m).sort((a, c) => (!a) - (!c) || a.localeCompare(c)).map(a => ({label:disp[a] || 'Illustrateur inconnu', xs:m[a].sort((x, y) => cmpNum(x.c, y.c))})); }
-  else if (b.sort === 'rarity') seq = [{xs:units.sort((a, b2) => rarIdx(b2.c.ra) - rarIdx(a.c.ra) || cmpNum(a.c, b2.c))}];
+  else if (b.sort === 'rarity') seq = [{xs:units.sort((a, b2) => App.rarRank(App.rarOf(g, b2.c.id)) - App.rarRank(App.rarOf(g, a.c.id)) || cmpNum(a.c, b2.c))}];
   else if (b.sort === 'name') seq = [{xs:units.sort((a, b2) => App.baseName(a.c.n).localeCompare(App.baseName(b2.c.n)) || cmpNum(a.c, b2.c))}];
   else if (b.sort === 'date') seq = [{xs:units.sort((a, b2) => (a.l.d || '').localeCompare(b2.l.d || ''))}];
   else seq = [{xs:units.sort((a, b2) => b2.u - a.u), center:true}];
+  if ((b.rarEnd || []).length) { const want = new Set(b.rarEnd); const apart = []; // raretés mises à part (ex. toutes les SEC à la fin)
+    seq = seq.map(s2 => ({...s2, xs:s2.xs.filter(x => { if (x.miss || !want.has(App.rarOf(g, x.c.id))) return true; apart.push(x); return false; })})).filter(s2 => s2.xs.length);
+    const by = {}; apart.forEach(x => (by[App.rarOf(g, x.c.id)] = by[App.rarOf(g, x.c.id)] || []).push(x));
+    b.rarEnd.filter(r => by[r]).forEach(r => seq.push({label:'Toutes les ' + r, xs:by[r].sort((a, b2) => cmpNum(a.c, b2.c))})); }
   if (dups.length) seq.push({label:'Doubles et exemplaires en plus', xs:dups.sort((a, b2) => cmpNum(a.c, b2.c))});
   return seq;
 };
@@ -228,6 +230,7 @@ function planner(g, id){
    ${b.sort2 && b.sort3 ? `<label>Puis par${sel('sort4', {'':'—', ...Object.fromEntries(Object.entries({...SORTS, ...(SORTS_G[g] || {})}).filter(([k]) => !['master', b.sort, b.sort2, b.sort3].includes(k)).map(([k, v]) => [k, v.replace(/\s*\(.*\)$/, '')]))}, b.sort4 || '')}</label>` : ''}` : ''}
    ${`<label class="row" style="font-weight:600"><input type="checkbox" data-chg="bSet" data-k="newPage" ${b.newPage !== false ? 'checked' : ''} style="width:22px;min-height:22px"> Nouvelle page à chaque groupe (extension, équipage, type…)</label>
    <label class="row" style="font-weight:600"><input type="checkbox" data-chg="bSet" data-k="dupApart" ${b.dupApart ? 'checked' : ''} style="width:22px;min-height:22px"> Doublons à la fin (un exemplaire reste à sa place)</label>
+   ${rarPick(g, b, set)}
    <label class="row" style="font-weight:600"><input type="checkbox" data-chg="bSet" data-k="gradedSide" ${b.gradedSide ? 'checked' : ''} style="width:22px;min-height:22px"> Cartes gradées à côté du classeur</label>`}
   </div>
   ${man ? editHead(g, b, edit) : ''}${edit ? '' : `<div class="kpis"><div class="kpi"><b>${cards}</b><span>cartes à placer${miss ? ` + ${miss} cases réservées` : ''}</span></div><div class="kpi"><b>${faces.length}</b><span>faces utilisées</span></div><div class="kpi"><b class="${needSheets > (b.sheets || 20) ? 'L' : 'W'}">${needSheets}/${b.sheets || 20}</b><span>feuilles nécessaires</span></div></div>
@@ -237,6 +240,15 @@ function planner(g, id){
   ${shelf(g, b, set, imgOn, edit)}
   <div class="pages">${faces.map((f, i) => `<section class="face"><h4><span>${faceName(b, i)}</span>${edit ? `<span class="pgmv"><button class="lnk" data-act="bPgMv" data-f="${i}" data-d="-1" ${i ? '' : 'disabled'} title="Reculer la page">◀</button><select data-chg="bPgTo" data-f="${i}" title="Déplacer la page">${faces.map((_, k) => `<option value="${k}" ${k === i ? 'selected' : ''}>${k === i ? 'Déplacer…' : '→ ' + faceName(b, k)}</option>`).join('')}</select><button class="lnk" data-act="bPgMv" data-f="${i}" data-d="1" ${i < faces.length - 1 ? '' : 'disabled'} title="Avancer la page">▶</button></span>` : `<span class="mute">${esc(f.label || '')}</span>`}</h4><div class="pkg" style="--c:${cols}">${Array.from({length:b.fmt || 9}, (_, j) => edit ? mpk(f.slots[j], j, i) : man && f.slots[j] && f.slots[j].q > 1 ? pocket(f.slots[j], j, i).replace('</small>', `</small><em class="pkq">×${f.slots[j].q}</em>`) : pocket(f.slots[j], j, i)).join('')}</div></section>`).join('') || '<div class="empty">Aucune carte à ranger avec ces réglages.</div>'}</div>`;
 }
+/* choix des raretés à regrouper à la fin du classeur */
+const rarPick = (g, b, set) => { const seen = new Map(); planItems(g, {...b, rarEnd:[]}, set).forEach(s2 => s2.xs.forEach(x => { if (x.miss) return; const r = App.rarOf(g, x.c.id); if (r) seen.set(r, (seen.get(r) || 0) + 1); }));
+  (b.rarEnd || []).forEach(r => { if (!seen.has(r)) seen.set(r, 0); });
+  if (!seen.size) return '';
+  const on = new Set(b.rarEnd || []);
+  return `<div class="full"><b style="font-size:14px">Regrouper à la fin du classeur</b> <small class="mute">(ex. toutes les SEC ensemble)</small><div class="row" style="flex-wrap:wrap;gap:6px;margin-top:6px">${[...seen].sort((a, c) => App.rarRank(a[0]) - App.rarRank(c[0])).map(([r, n]) => `<button class="chip${on.has(r) ? ' on' : ''}" data-act="bRarEnd" data-r="${esc(r)}">${on.has(r) ? '✓ ' : ''}${esc(r)} <span class="mute">${n}</span></button>`).join('')}</div></div>`; };
+App.act.bRarEnd = async el => { const b0 = curB(); if (!b0) return; const r = el.dataset.r; const set = new Set(b0.rarEnd || []); set.has(r) ? set.delete(r) : set.add(r);
+  if (isCustom(b0) && !await App.confirm('Changer ce réglage refait le rangement automatique : ta disposition personnalisée sera effacée.', 'Changer')) return;
+  const bs = (S.prof?.binders || []).map(x => x.id !== b0.id ? x : {...x, rarEnd:[...set], ...(isCustom(x) ? {custom:false, pk:null, sort:x.sort === 'manual' ? 'set' : x.sort} : {})}); await App.saveProf({binders:bs}); App.render(); };
 const shelf = (g, b, set, imgOn, edit) => { const L = sideLines(g, b, set);
   const items = L.map(l => { const c = App.card(g, l.p) || {id:l.p, n:l.n}; return `<button class="sdc" data-act="bSideMenu" data-doc="${esc(l.doc)}" data-lid="${esc(l.lid)}" title="${esc(c.n)}">${imgOn ? App.thumb(g, c.id, c.n, '', l.l) + App.gradeBadge(l) : `<b>${esc(App.baseName(c.n).slice(0, 30))}</b>`}${l.q > 1 ? `<em class="pkq">×${l.q}</em>` : ''}<small>${esc(App.baseName(c.n).slice(0, 22))}</small></button>`; }).join('');
   if (!L.length && !edit) return `<div class="shelf empty" data-drop="side"><span>📦 À côté du classeur : glisse ici une carte en toploader ou gradée qui ne rentre pas dans une case.</span></div>`;

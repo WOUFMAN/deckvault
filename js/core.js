@@ -64,12 +64,15 @@ App.boxIsJP = id => { const cat = S.cat.onepiece; const src = cat?.src?.[id]; if
 App.langOpts = (cur, list=App.LANGS) => list.map(x => `<option value="${x}" ${cur === x ? 'selected' : ''}>${x} · ${App.LANG_N[x] || x}</option>`).join('');
 /* langues dans lesquelles une carte existe, d'après son extension Cardmarket */
 App.langsFor = (g, c) => {
-  const pk = g === 'onepiece' && c && App.opPick ? App.opPick(c.id) : null; // variante PriceCharting (ex. « One Piece Japanese Promo »)
+  // variante PriceCharting (ex. « One Piece Japanese Promo ») : ne compte que pour les extensions fourre-tout (promos, coffrets…),
+  // pas pour une vraie extension européenne comme « The Best Vol2 » (PRB-02) dont l'image a pu venir de l'édition japonaise
+  const catchAll = c && /promo|coffret|premium bandai|misc|special|unnumbered|prize|produits/i.test(App.expName(g, c.e));
+  const pk = g === 'onepiece' && c && catchAll && App.opPick ? App.opPick(c.id) : null;
   const n = (c ? App.expName(g, c.e) + ' ' + (S.cat[g]?.src?.[c.id] || '') + ' ' + (c.n || '') + ' ' + (pk ? pk.label + ' ' + (pk.set || '') + (pk.jp ? ' japanese' : '') : '') : '');
   if (/chinese|simplified/i.test(n)) return ['ZH', 'TW'];
   if (/korean/i.test(n)) return ['KO'];
   if (/non-english|japanese|japan/i.test(n)) return g === 'onepiece' ? ['JP', 'ZH', 'TW', 'KO'] : ['JP'];
-  if (g === 'onepiece' && c && App.boxIsJP(c.id)) return ['JP', 'ZH', 'TW', 'KO']; // coffret exclusif japonais (Base Shop…)
+  if (g === 'onepiece' && c && catchAll && App.boxIsJP(c.id)) return ['JP', 'ZH', 'TW', 'KO']; // coffret exclusif japonais (Base Shop…)
   if (g === 'onepiece') return ['EN', 'FR'];
   if (g === 'pokemon') return ['FR', 'EN', 'DE', 'IT', 'ES', 'PT'];
   if (g === 'lorcana') return ['FR', 'EN', 'DE', 'IT', 'JP', 'ZH'];
@@ -263,7 +266,7 @@ App.loadCat = g => {
     } else txt = await res.text();
     App.progress(g, null);
     const d = JSON.parse(txt);
-    const cat = {g, date:d.date, exps:d.exps || {}, traits:d.traits || {}, src:d.src || {}, art:d.art || {}, kinds:d.kinds || {}, lcol:d.lcol || {}, ocol:d.ocol || {}, otype:d.otype || {}, byId:new Map(), list:[], sealed:[], prices:d.prices || {}, keys:d.priceKeys || ['trend','low','avg1','avg7','avg30','avg','trendf','lowf','avg30f'], expCards:{}};
+    const cat = {g, date:d.date, exps:d.exps || {}, traits:d.traits || {}, src:d.src || {}, art:d.art || {}, kinds:d.kinds || {}, lcol:d.lcol || {}, ocol:d.ocol || {}, otype:d.otype || {}, orar:d.orar || {}, orarp:d.orarp || {}, byId:new Map(), list:[], sealed:[], prices:d.prices || {}, keys:d.priceKeys || ['trend','low','avg1','avg7','avg30','avg','trendf','lowf','avg30f'], expCards:{}};
     for (const r of d.cards) { const c = {id:r[0], n:r[1], e:r[2], nr:r[3] || '', ra:r[4] || '', k:norm(r[1])}; cat.byId.set(c.id, c); cat.list.push(c); (cat.expCards[c.e] = cat.expCards[c.e] || []).push(c); }
     for (const r of d.sealed || []) { const c = {id:r[0], n:r[1], e:r[2], cat:r[3] || '', k:norm(r[1]), s:1}; cat.byId.set(c.id, c); cat.sealed.push(c); }
     cat.expName = {};
@@ -294,6 +297,24 @@ App.ownedMark = (g, c) => S.prof?.own?.[g]?.[norm(App.baseName(c.n || c))] || 0;
 App.artistOf = (g, id) => S.cat[g]?.art?.[id] || (g === 'pokemon' ? S.pkArt?.[id] : '') || '';
 App.loadHue = () => { if (S.hue || App._hueP) return; App._hueP = fetch('data/hue.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => { S.hue = j; App.render(); }); };
 App.loadArt = g => { if (g !== 'pokemon' || S.pkArt || App._pkArtP) return; App._pkArtP = fetch('data/pk_art.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => { S.pkArt = j; App.render(); }); };
+/* rareté : One Piece (optcgapi, par impression) et Pokémon (TCGdex) */
+App.loadRar = g => { if (g !== 'pokemon' || S.pkRar || App._pkRarP) return; App._pkRarP = fetch('data/pk_rar.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => { S.pkRar = j; App.render(); }); };
+const OP_RN = {'SP CARD':'SP', 'SPECIAL':'SP', 'PROMO':'P', 'TREASURE RARE':'TR', 'SECRET RARE':'SEC', 'SUPER RARE':'SR', 'RARE':'R', 'UNCOMMON':'UC', 'COMMON':'C', 'LEADER':'L'};
+App.rarOf = (g, id) => { const cat = S.cat[g]; if (!cat) return '';
+  if (g === 'pokemon') { App.loadRar(g); const r = S.pkRar?.[id]; return r && r !== 'None' ? r : ''; }
+  if (g === 'onepiece') { const c = App.card(g, id); const code = c && App.cardCode(c); if (!code) return /^don/i.test(c?.n || '') ? 'DON!!' : '';
+    const fix = r => { r = String(r || '').toUpperCase().trim(); return OP_RN[r] || r; };
+    const base = fix(cat.orar?.[code]); const path = cat.opi?.m?.[id]; const img = path ? path.split('/').pop().toUpperCase() : '';
+    const pr = img && cat.orarp?.[img] ? fix(cat.orarp[img]) : '';
+    if (pr && pr !== base) return pr; if (/_P\d+$/.test(img) && base) return base + ' parallèle';
+    if (!path && / \(V\.[2-9]\)/.test(c.n) && base) return base + ' parallèle';
+    return base; }
+  return App.card(g, id)?.ra || ''; };
+const RAR_ORD = {C:1, UC:2, R:3, P:3.5, 'DON!!':0.5, L:4, SR:5, SEC:7, SP:8, TR:9};
+App.rarRank = r => { if (!r) return 0; const par = / parallèle$/.test(r); const b = r.replace(/ parallèle$/, '');
+  if (RAR_ORD[b] != null) return RAR_ORD[b] + (par ? .5 : 0);
+  const n = b.toLowerCase(); const kw = [['mega hyper', 9.5], ['hyper', 9], ['special illustration', 8.5], ['secret', 8], ['gold', 8], ['shiny ultra', 7.8], ['ultra', 7], ['illustration', 6.5], ['shiny', 6.3], ['ace spec', 6], ['radiant', 6], ['amazing', 6], ['triple', 5.8], ['double', 5.5], ['vmax', 5.2], ['vstar', 5.2], ['holo', 4.5], ['promo', 3.5], ['rare', 4], ['uncommon', 2], ['common', 1]];
+  for (const [k, v] of kw) if (n.includes(k)) return v; return 3; };
 /* provenance précise d'une carte (coffret, starter, lot promo…) si connue, sinon son extension */
 App.setOf = (g, id, e) => S.cat[g]?.src?.[id] || (g === 'onepiece' && App.opPick?.(id)?.label) || App.expName(g, e ?? App.card(g, id)?.e);
 App.search = (g, q, opt={}) => {
