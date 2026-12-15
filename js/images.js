@@ -163,6 +163,7 @@ App.pickImg = (id, q='') => {
     const code = (q.toUpperCase().match(/[A-Z]{1,4}\d{0,3}-\d{2,4}/) || [])[0];
     if (code) { // toutes les impressions Limitless connues de ce numéro
       const paths = new Set(Object.values(o.m || {}).filter(p => p && p.split('/')[1]?.replace(/_p\d+$/, '') === code)); if (!paths.size && /^(OP|ST|EB|PRB|P)\d*$/.test(code.split('-')[0])) paths.add(code.split('-')[0] + '/' + code);
+      const fo = (code.match(/^[A-Z]+\d*/) || [''])[0]; for (let i = 1; i <= 12; i++) paths.add(fo + '/' + code + '_p' + i); // impressions pas encore reliées (les images introuvables disparaissent)
       [...paths].sort().forEach(p => { vs.push({label:(p.match(/_p(\d+)$/) ? 'Impression ' + p.match(/_p(\d+)$/)[1] : 'Impression de base') + ' · ' + code, set:'Limitless TCG', h:'L:' + p, k:'L:' + p, jp:false}); }); }
     for (const [key, list] of Object.entries(o.pc || {})) for (const [label, set, h] of list) {
       if (seen.has(h)) continue; const t = norm(key + ' ' + label + ' ' + set); if (!words.every(w => t.includes(w))) continue;
@@ -170,7 +171,7 @@ App.pickImg = (id, q='') => {
   vs.sort((a, b) => a.jp - b.jp || PC_STD.test(a.label) - PC_STD.test(b.label));
   App.modal(`<h2>Choisir l'image</h2><p class="mute">${esc(c?.n || '')} : touche la version que tu possèdes. Si elle n'est pas là, cherche-la par nom, coffret ou numéro de carte (ex. « rainbow », « flagship », « ST01-001 »).</p>
   <input id="piQ" placeholder="Chercher une autre version…" value="${esc(q)}" style="width:100%;margin:6px 0 10px">
-  <div class="cgrid">${vs.map((v, i) => `<button class="ccard${cur && cur[1] === v.h ? ' on' : ''}" data-i="${i}"><img class="cimg" src="${esc(pickUrl(v))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="if(!this.dataset.fb&&this.src.includes('_EN.webp')){this.dataset.fb=1;this.src=this.src.replace('_EN.webp','_JP.webp')}"><b>${esc(v.label || 'Version normale')}</b><small class="mute">${esc(v.set)}</small></button>`).join('') || '<div class="empty">Aucune version trouvée. Essaie un autre mot ou le numéro de la carte.</div>'}</div>
+  <div class="cgrid">${vs.map((v, i) => `<button class="ccard${cur && cur[1] === v.h ? ' on' : ''}" data-i="${i}"><img class="cimg" src="${esc(pickUrl(v))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="if(!this.dataset.fb&&this.src.includes('_EN.webp')){this.dataset.fb=1;this.src=this.src.replace('_EN.webp','_JP.webp')}else if(this.dataset.fb||this.src.includes('limitless'))this.closest('button').remove()"><b>${esc(v.label || 'Version normale')}</b><small class="mute">${esc(v.set)}</small></button>`).join('') || '<div class="empty">Aucune version trouvée. Essaie un autre mot ou le numéro de la carte.</div>'}</div>
   <div class="row" style="margin-top:12px"><button class="b" id="piPh">📷 Utiliser ma propre photo</button>${cur ? '<button class="b" id="piClr">Retirer mon choix</button>' : ''}<button class="b" id="piX">Annuler</button></div>`);
   const save = async val => { const ip = {...(S.prof?.imgPick || {})}; if (val) ip[id] = val; else delete ip[id];
     await App.saveProf({imgPick:ip}); App.forgetImg('onepiece', id); App.close(); App.render(); };
