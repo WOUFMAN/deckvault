@@ -335,6 +335,15 @@ def main():
     except Exception as e:
         print("! images One Piece :", e)
         fetch_previous(site, "op_img.json")
+    # réimpressions absentes de Limitless (Treasure Rare françaises, SP…) : listes officielles Bandai
+    try:
+        gop = os.path.join(site, "data", "g_onepiece.json")
+        if os.path.exists(gop) and os.path.exists(os.path.join(site, "data", "op_img.json")):
+            subprocess.run([sys.executable, os.path.join(ROOT, "tools", "official_images.py"), gop,
+                            os.path.join(site, "data", "op_img.json"), os.path.join(site, "data"), "tracked.json"],
+                           check=True, timeout=900)
+    except Exception as e:
+        print("! listes officielles One Piece :", e)
     try:
         card_hues(site, tr)
     except Exception as e:
