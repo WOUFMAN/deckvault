@@ -307,13 +307,21 @@ def op_traits(src):
                     LCOL[str(code).upper()] = str(d.get("cardcolor"))
                 if d.get("cardcolor"):  # couleur et type de toutes les cartes (rangement par couleur / par leader)
                     OCOL[str(code).upper()] = str(d.get("cardcolor"))
+                rr = str(d.get("rarity") or "").strip()  # rareté (C, UC, R, SR, SEC, L, SP CARD, TR, P…)
+                if rr:
+                    img = str(d.get("cardimageid") or code).upper()
+                    ORARP[img] = rr
+                    if "_P" not in img:
+                        ORAR[str(code).upper()] = rr
+                    else:
+                        ORAR.setdefault(str(code).upper(), rr)
                 ct = norm(str(d.get("cardtype") or ""))
                 if ct:
                     OTYPE[str(code).upper()] = {"leader": "L", "character": "C", "event": "E", "stage": "S"}.get(ct, ct[:1].upper())
     return out
 
 
-KINDS, LCOL, OCOL, OTYPE = {}, {}, {}, {}
+KINDS, LCOL, OCOL, OTYPE, ORAR, ORARP = {}, {}, {}, {}, {}, {}
 
 
 def main():
@@ -337,6 +345,7 @@ def main():
         if key == "onepiece":
             g["traits"] = op_traits(a.src)
             g["kinds"], g["lcol"], g["ocol"], g["otype"] = KINDS, LCOL, OCOL, OTYPE
+            g["orar"], g["orarp"] = ORAR, ORARP
             print("  onepiece: %d types d'equipage" % len(g["traits"]))
         allprices[key] = g["prices"]
         path = os.path.join(a.out, "data", "g_%s.json" % key)

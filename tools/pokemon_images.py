@@ -17,6 +17,7 @@ import json, os, re, sys, unicodedata
 ID_RE = re.compile(r"""^\s*id:\s*["']([^"']+)["']""", re.M)
 CM_RE = re.compile(r"cardmarket\s*:\s*(\d+)")
 ILL_RE = re.compile(r"""illustrator\s*:\s*["']([^"']+)["']""")
+RAR_RE = re.compile(r"""rarity\s*:\s*["']([^"']+)["']""")
 EN_RE = re.compile(r"""name\s*:\s*\{[^{}]*?\ben\s*:\s*["']((?:[^"'\\]|\\.)+)["']""", re.S)
 LANG_RE = re.compile(r"""name\s*:\s*\{([^{}]*)\}""", re.S)
 V_RE = re.compile(r"\(V\.(\d+)\)")
@@ -87,13 +88,14 @@ def walk(root, asia):
                 txt = read(os.path.join(tdir, fn))
                 names = EN_RE.findall(txt) if not asia else []
                 il = ILL_RE.search(txt)
+                ra = RAR_RE.search(txt)
                 path = "%s/%s/%s" % (serie_id, set_id, local)
                 if asia:
                     path = "@%s/%s" % (lang, path)
                 dx = re.search(r"dexId\s*:\s*\[\s*(\d+)", txt)
                 out.append({"path": path, "e": scm, "sid": set_id.lower(), "sn": snames, "dex": int(dx.group(1)) if dx else None, "n": norm_name(names[0]) if names else "",
                             "atk": frozenset(norm(x) for x in names[1:]), "cm": CM_RE.findall(txt),
-                            "il": il.group(1).strip() if il else None, "num": num_key(local)})
+                            "il": il.group(1).strip() if il else None, "num": num_key(local), "ra": ra.group(1).strip() if ra else None})
     return out
 
 
@@ -223,6 +225,13 @@ def main(root, out, products=None, asia_root=None, gfile=None, dexfile=None):
                 added += 1
     with open(out, "w", encoding="utf-8") as f:
         json.dump(mapping, f, separators=(",", ":"), ensure_ascii=False)
+    rar = {}
+    by_path = {r["path"]: r["ra"] for r in recs + arecs if r["ra"]}
+    for cm, path in mapping.items():
+        if path in by_path:
+            rar[cm] = by_path[path]
+    with open(os.path.join(os.path.dirname(out), "pk_rar.json"), "w", encoding="utf-8") as f:
+        json.dump(rar, f, separators=(",", ":"), ensure_ascii=False)
     with open(os.path.join(os.path.dirname(out), "pk_art.json"), "w", encoding="utf-8") as f:
         json.dump(art, f, separators=(",", ":"), ensure_ascii=False)
     tot = len([1 for p, _ in pinfo.values()]) or 1
