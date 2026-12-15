@@ -52,7 +52,7 @@ const lineRow = (g, l) => { const c = App.card(g, l.p); const u = App.unit(g, l)
   return `<button class="li" data-act="editLine" data-doc="${esc(l.doc)}" data-lid="${esc(l.lid)}">${App.thumb(g, l.p, c ? c.n : l.n, 'sm', l.l)}<span class="t"><b>${l.q > 1 ? `<span class="mute">${l.q}×</span> ` : ''}${esc(c ? c.n : l.n)}</b><small>${esc(App.setOf(g, l.p, l.e))}${c?.nr ? ' · ' + esc(c.nr) : ''} ${chips(l)}</small></span><span class="v">${money(u == null ? null : u * l.q)}${l.q > 1 && u != null ? `<small class="mute" style="display:block">${money(u)} /u</small>` : ''}</span></button>`; };
 App.lineRow = lineRow;
 const gridItem = (g, l) => { const c = App.card(g, l.p); const u = App.unit(g, l); const nm = c ? c.n : l.n;
-  return `<button class="ccard" data-act="editLine" data-doc="${esc(l.doc)}" data-lid="${esc(l.lid)}">${S.prof?.noImg ? '' : `<span class="zb" data-act="zoomCard" data-g="${g}" data-p="${l.p}" role="button" aria-label="Voir l’image en grand" title="Voir en grand">⤢</span>`}${App.thumb(g, l.p, nm, '', l.l)}${l.q > 1 ? `<span class="qty">×${l.q}</span>` : ''}<b>${esc(App.baseName(nm))}</b><small class="mute">${esc(App.setOf(g, l.p, l.e))}${l.l ? ' · ' + esc(l.l) : ''}${l.c && l.c !== 'NM' ? ' · ' + esc(l.c) : ''}${l.gr ? ' · ' + esc(l.gr.co + ' ' + l.gr.no) : ''}</small><span class="val">${money(u == null ? null : u * l.q)}${l.q > 1 && u != null ? `<small>${money(u)} /u</small>` : ''}</span></button>`; };
+  return `<button class="ccard" data-act="editLine" data-doc="${esc(l.doc)}" data-lid="${esc(l.lid)}">${S.prof?.noImg ? '' : `<span class="zb" data-act="zoomCard" data-g="${g}" data-p="${l.p}" role="button" aria-label="Voir l’image en grand" title="Voir en grand">⤢</span>`}${App.thumb(g, l.p, nm, '', l.l)}${App.gradeBadge(l)}${l.q > 1 ? `<span class="qty">×${l.q}</span>` : ''}<b>${esc(App.baseName(nm))}</b><small class="mute">${esc(App.setOf(g, l.p, l.e))}${l.l ? ' · ' + esc(l.l) : ''}${l.c && l.c !== 'NM' ? ' · ' + esc(l.c) : ''}${l.gr ? ' · ' + esc(l.gr.co + ' ' + l.gr.no) : ''}</small><span class="val">${money(u == null ? null : u * l.q)}${l.q > 1 && u != null ? `<small>${money(u)} /u</small>` : ''}</span></button>`; };
 App.gridItem = gridItem;
 App.act.cView = el => { S.sub.cv = el.dataset.v; App.LS.set('dv_cview', S.sub.cv); App.render(); };
 App.act.cFilter = App.debounce(el => { S.sub.cq = el.value; S.sub.cn = 200; const l = $('#cList'); if (!l) return; const tmp = document.createElement('div'); tmp.innerHTML = viewCards(curGame()); l.replaceWith(tmp.querySelector('#cList')); $('[data-act=cMore]')?.remove(); const more = tmp.querySelector('[data-act=cMore]'); if (more) $('#cList').after(more); }, 200);
@@ -123,7 +123,8 @@ function lineForm(g, c, l, doc, lid){
    <details class="full card"><summary style="font-weight:700;cursor:pointer;min-height:32px">Carte gradée${l.gr ? ' · ' + esc(l.gr.co + ' ' + l.gr.no) : ''}</summary><div class="form" style="margin-top:10px">
     <label>Société<select name="gco"><option value="">Non gradée</option>${App.GRADERS.map(x => `<option ${l.gr?.co === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
     <label>Note<input name="gno" value="${esc(l.gr?.no || '')}" placeholder="10, 9.5…"></label>
-    <label>Valeur estimée (€)<input name="gv" type="number" min="0" step="0.01" value="${l.gr?.v ?? ''}"></label></div><p class="mute" style="font-size:13px;margin:8px 0 0">Cardmarket ne publie pas de cote pour les cartes gradées : indique ta propre estimation.</p></details>`}
+    <label>Valeur estimée (€)<input name="gv" type="number" min="0" step="0.01" value="${l.gr?.v ?? ''}"></label>
+    <label class="row full" style="font-weight:600"><input type="checkbox" name="gbadge" ${l.gr?.badge === false ? '' : 'checked'} style="width:22px;min-height:22px"> Afficher le petit cadre de gradation sur l’image</label></div><p class="mute" style="font-size:13px;margin:8px 0 0">Cardmarket ne publie pas de cote pour les cartes gradées : indique ta propre estimation.</p></details>`}
    <label>Valeur manuelle (remplace la cote, €)<input name="v" type="number" min="0" step="0.01" value="${l.v ?? ''}"></label>
    <label class="full">Note<input name="o" value="${esc(l.o || '')}" maxlength="200"></label>
    <div class="row full"><button class="b p">${isNew ? t('Ajouter') : t('Enregistrer')}</button>${isNew ? '' : `<button type="button" class="b d" id="lnDel">${t('Supprimer')}</button>`}<a class="b" href="${App.cmUrl(g, c.id)}" target="_blank" rel="noopener">Voir sur Cardmarket</a></div>
@@ -133,7 +134,7 @@ function lineForm(g, c, l, doc, lid){
   $('#lnF').onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target); const n = k => { const v = f.get(k); return v === '' || v == null ? null : +v; };
     const nl = {...l, q:Math.max(1, n('q') || 1), b:n('b'), v:n('v'), bd:f.get('bd') || '', o:String(f.get('o') || '').trim()};
-    if (!c.s) { nl.l = f.get('l'); nl.c = f.get('c'); nl.f = f.get('f'); nl.t = Math.min(nl.q, n('t') || 0); const co = f.get('gco'); nl.gr = co ? {co, no:String(f.get('gno') || ''), v:n('gv')} : null; }
+    if (!c.s) { nl.l = f.get('l'); nl.c = f.get('c'); nl.f = f.get('f'); nl.t = Math.min(nl.q, n('t') || 0); const co = f.get('gco'); nl.gr = co ? {co, no:String(f.get('gno') || ''), v:n('gv'), ...(f.get('gbadge') ? {} : {badge:false})} : null; }
     Object.keys(nl).forEach(k => (nl[k] == null || nl[k] === '') && delete nl[k]);
     App.close();
     if (isNew) { // fusionne avec une ligne identique existante

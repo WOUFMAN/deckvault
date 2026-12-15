@@ -130,6 +130,12 @@ function basePick(id){
   const toks = t => new Set(norm(t).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter(w => w.length > 1 && !STOP.has(w)));
   const mine = toks(App.expName('onepiece', c.e) + ' ' + (S.cat.onepiece?.src?.[id] || '') + (opCode(c.n) ? '' : ' ' + c.n.replace(/^don!!/i, '').replace(/\(V\.\d+\)/, '')));
   const jpWanted = /non-english|japanese/i.test(App.expName('onepiece', c.e) + ' ' + (S.cat.onepiece?.src?.[id] || ''));
+  // « The Best » = Premium Booster PRB-01, « The Best Vol2 » = PRB-02 : PriceCharting les nomme ainsi
+  const en = App.expName('onepiece', c.e);
+  if (/the best/i.test(en)) { const vol = /vol\.?\s*2/i.test(en) ? 2 : 1;
+    const re = vol === 2 ? /PRB-?0?2\b|Premium Booster 2\b/i : /PRB-?0?1\b|Premium Booster(?! ?2)/i;
+    const hit = all.filter(v => re.test(v.label + ' ' + v.set)); const pref = hit.filter(v => v.jp === jpWanted);
+    if (pref.length === 1) return {...pref[0], guess:1}; if (hit.length === 1) return {...hit[0], guess:1}; }
   const sc = all.map(v => { const t = toks(v.label + ' ' + v.set.replace(/^One Piece( Japanese)?/i, '')); let n = 0; t.forEach(w => { if (mine.has(w)) n++; }); return {v, n, k:n + (v.jp === jpWanted ? .5 : 0)}; }).sort((a, b) => b.k - a.k);
   if (sc[0].n >= 1 && (sc.length < 2 || sc[0].k > sc[1].k)) return {...sc[0].v, guess:1};
   const vs = all.filter(v => !v.jp); if (vs.length === 1) return vs[0]; // une seule variante spéciale possible

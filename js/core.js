@@ -78,6 +78,10 @@ App.langsFor = (g, c) => {
 App.FINISH = ['Normale','Holo','Reverse','Foil','Alt art','Manga','Parallèle','SP / SEC','Promo','Full art'];
 App.FOILISH = ['Reverse','Foil'];
 App.GRADERS = ['PSA','BGS','CGC','PCA','SGC','Collect Aura'];
+/* petit cadre de gradation sur l'image (PSA, BGS…), désactivable carte par carte */
+App.gradeBadge = l => { const gr = l && l.gr; if (!gr || !gr.co || gr.badge === false) return '';
+  const k = String(gr.co).toLowerCase().replace(/[^a-z]/g, '');
+  return `<span class="gbadge g-${k}" title="${esc(gr.co + ' ' + (gr.no || ''))}"><i>${esc(gr.co === 'Collect Aura' ? 'AURA' : gr.co)}</i>${gr.no ? `<b>${esc(gr.no)}</b>` : ''}</span>`; };
 App.TTYPES = ['Local','Store Championship','Treasure Cup','Regional','Championnat national','International','Worlds','Online','Ligue','Playtest'];
 App.gameList = () => (S.prof?.games?.length ? S.prof.games : Object.keys(GAMES)).filter(g => GAMES[g]);
 App.gdot = g => `<span class="gdot" style="--gc:${GAMES[g]?.c || '#888'}"></span>`;

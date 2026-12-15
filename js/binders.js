@@ -69,13 +69,20 @@ function keyFns(g, units){
   };
 }
 function genericSeq(g, b, units){
-  if (['color'].some(k => [b.sort, b.sort2, b.sort3].includes(k))) App.loadHue();
-  if ([b.sort, b.sort2, b.sort3].includes('artist')) App.loadArt(g);
-  if ([b.sort, b.sort2, b.sort3].some(k => k === 'dex' || k === 'ptype')) App.loadDex();
-  const F = keyFns(g, units); const k1 = F[b.sort] || F.set; const ks = [b.sort2, b.sort3].filter(k => k && F[k] && k !== b.sort).map(k => F[k]);
+  if (['color'].some(k => [b.sort, b.sort2, b.sort3, b.sort4].includes(k))) App.loadHue();
+  if ([b.sort, b.sort2, b.sort3, b.sort4].includes('artist')) App.loadArt(g);
+  if ([b.sort, b.sort2, b.sort3, b.sort4].some(k => k === 'dex' || k === 'ptype')) App.loadDex();
+  const F = keyFns(g, units); const k1 = F[b.sort] || F.set; const ks = [b.sort2, b.sort3, b.sort4].filter(k => k && F[k] && k !== b.sort).map(k => F[k]);
   const m = new Map(); units.forEach(x => { const a = k1(x); const id = JSON.stringify(a.g); if (!m.has(id)) m.set(id, {gk:a.g, label:a.label, xs:[]}); x._k = [...ks.map(f => { const r = f(x); return [r.g, r.o]; }), a.o]; m.get(id).xs.push(x); });
   return [...m.values()].sort((a, c) => cmpv(a.gk, c.gk)).map(gr => ({label:gr.label, xs:gr.xs.sort((x, y) => cmpv(x._k, y._k) || cmpNum(x.c, y.c))}));
 }
+/* « à côté du classeur » : cartes qui ne rentrent pas dans une case */
+const isSide = (b, l) => (b.side || []).includes(l.doc + '|' + l.lid) || (b.gradedSide && !!l.gr && !(b.unside || []).includes(l.doc + '|' + l.lid));
+const sideLines = (g, b, set) => { const bs = S.prof?.binders || []; let L = App.lines(g).filter(l => !l.s);
+  if (b.src === 'binder' || b.sort === 'manual') L = L.filter(l => l.bd === b.id);
+  else if (b.src === 'unsorted') L = L.filter(l => !l.bd || !bs.some(x => x.id === l.bd) || l.bd === b.id);
+  else if (b.src === 'set') L = L.filter(l => String(l.e) === String(set));
+  const ex = new Set(b.ex || []); return L.filter(l => !ex.has(l.doc + '|' + l.lid) && isSide(b, l)); };
 const planItems = (g, b0, set) => {
   const b = {...b0}; if (!SORTS[b.sort] && !(SORTS_G[g] || {})[b.sort]) b.sort = 'set';
   const cat = S.cat[g]; const bs = S.prof?.binders || [];
@@ -84,12 +91,14 @@ const planItems = (g, b0, set) => {
   else if (b.src === 'unsorted') L = L.filter(l => !l.bd || !bs.some(x => x.id === l.bd) || l.bd === b.id);
   else if (b.src === 'set') L = L.filter(l => String(l.e) === String(set));
   if (b.ex && b.ex.length) { const ex = new Set(b.ex); L = L.filter(l => !ex.has(l.doc + '|' + l.lid)); } // cartes retirées à la main
+  L = L.filter(l => !isSide(b, l)); // cartes posées à côté du classeur (toploaders, gradées…)
   const units = []; const dups = [];
+  const seenC = new Set(); // « doublons à la fin » : le premier exemplaire de chaque carte reste à sa place
   for (const l of L) { const c = App.card(g, l.p) || {id:l.p, n:l.n, e:l.e, nr:''}; const u = App.unit(g, l) || 0;
-    for (let i = 0; i < (l.q || 0); i++) (b.dupApart && i > 0 ? dups : units).push({c, l, u}); }
+    for (let i = 0; i < (l.q || 0); i++) { const dup = b.dupApart && seenC.has(c.id); seenC.add(c.id); (dup ? dups : units).push({c, l, u}); } }
   let seq = [];
   const bySet = arr => { const m = {}; arr.forEach(x => (m[x.c.e] = m[x.c.e] || []).push(x)); return Object.keys(m).sort((a, b2) => a - b2).map(e => ({e, xs:m[e].sort((a, b2) => cmpNum(a.c, b2.c))})); };
-  if ((b.sort2 || b.sort3 || GEN_ONLY.has(b.sort)) && b.sort !== 'master') seq = genericSeq(g, b, units);
+  if ((b.sort2 || b.sort3 || b.sort4 || GEN_ONLY.has(b.sort)) && b.sort !== 'master') seq = genericSeq(g, b, units);
   else if (b.sort === 'master') {
     const exps = b.src === 'set' ? [String(set)] : [...new Set(units.map(x => String(x.c.e)))].sort((a, b2) => a - b2);
     for (const e of exps) { const own = {}; units.filter(x => String(x.c.e) === e).forEach(x => (own[x.c.id] = own[x.c.id] || []).push(x));
@@ -134,7 +143,7 @@ const autoPk = (g, b, set) => { const pk = {};
     const e = list.find(y => y[0] === x.l.doc && y[1] === x.l.lid); if (e) e[2]++; else list.push([x.l.doc, x.l.lid, 1]); }));
   return pk; };
 /* disposition enregistrée + cartes arrivées depuis (ajoutées à la suite, dans l'ordre du rangement choisi) */
-const fullPk = (g, b, set) => { const pk = {}; Object.entries(b.pk || {}).forEach(([k, es]) => { const ok = es.filter(e => lineOf(e[0], e[1])); if (ok.length) pk[k] = ok.map(e => [...e]); });
+const fullPk = (g, b, set) => { const pk = {}; Object.entries(b.pk || {}).forEach(([k, es]) => { const ok = es.filter(e => { const l = lineOf(e[0], e[1]); return l && !isSide(b, l); }); if (ok.length) pk[k] = ok.map(e => [...e]); });
   const have = pkCount(pk); const P = b.fmt || 9; let f = lastFace(pk) + 1, j = 0;
   const src = {...b, sort:b.sort === 'manual' ? 'set' : b.sort, src:b.sort === 'manual' ? 'binder' : b.src};
   planItems(g, src, set).forEach(grp => grp.xs.forEach(x => { if (!x.l || x.miss) return; const k0 = x.l.doc + '|' + x.l.lid; if ((have[k0] || 0) > 0) { have[k0]--; return; }
@@ -198,9 +207,9 @@ function planner(g, id){
   const imgOn = !S.prof?.noImg && App.IMG_GAMES.includes(g) && S.sub.bimg !== false;
   const selk = S.sub.bsel;
   const mpk = (x, i, f) => !x ? `<button class="pk empty-pk mpk${selk ? ' tgt' : ''}" data-act="bPk" data-f="${f}" data-s="${i}" aria-label="case ${i + 1} vide">${selk ? '' : ''}</button>`
-    : `<button class="pk ${imgOn ? 'wimg' : ''} mpk${selk === f + '.' + i ? ' sel' : ''}" data-act="bPk" data-f="${f}" data-s="${i}" title="${esc(x.c.n)}"><small>${i + 1}</small>${x.q > 1 ? `<em class="pkq">×${x.q}</em>` : ''}${imgOn ? App.thumb(g, x.c.id, x.c.n, '', x.l.l) : `<b>${esc(App.baseName(x.c.n).slice(0, 34))}</b><span>${esc(x.c.nr || '')} ${x.l?.l || ''}${x.kinds > 1 ? ` · +${x.kinds - 1} autre(s)` : ''}</span>`}</button>`;
+    : `<button class="pk ${imgOn ? 'wimg' : ''} mpk${selk === f + '.' + i ? ' sel' : ''}" data-act="bPk" data-f="${f}" data-s="${i}" title="${esc(x.c.n)}"><small>${i + 1}</small>${x.q > 1 ? `<em class="pkq">×${x.q}</em>` : ''}${imgOn ? App.thumb(g, x.c.id, x.c.n, '', x.l.l) + App.gradeBadge(x.l) : `<b>${esc(App.baseName(x.c.n).slice(0, 34))}</b><span>${esc(x.c.nr || '')} ${x.l?.l || ''}${x.kinds > 1 ? ` · +${x.kinds - 1} autre(s)` : ''}</span>`}</button>`;
   const pocket = (x, i, fi) => !x ? `<div class="pk empty-pk" data-f="${fi}" data-s="${i}" aria-label="case ${i + 1} vide"></div>` : imgOn
-    ? `<button class="pk wimg ${x.miss ? 'miss' : ''}" data-act="${x.miss ? 'cardInfo' : 'bPkMenu'}" data-g="${g}" data-p="${x.c.id}" data-f="${fi}" data-s="${i}" title="${esc(x.c.n)}${x.miss ? ' (manquante)' : ''}"><small>${i + 1}</small>${App.thumb(g, x.c.id, x.c.n, '', x.l?.l)}</button>`
+    ? `<button class="pk wimg ${x.miss ? 'miss' : ''}" data-act="${x.miss ? 'cardInfo' : 'bPkMenu'}" data-g="${g}" data-p="${x.c.id}" data-f="${fi}" data-s="${i}" title="${esc(x.c.n)}${x.miss ? ' (manquante)' : ''}"><small>${i + 1}</small>${App.thumb(g, x.c.id, x.c.n, '', x.l?.l)}${App.gradeBadge(x.l)}</button>`
     : x.miss
     ? `<div class="pk miss"><small>${i + 1}</small><b>${esc(App.baseName(x.c.n).slice(0, 34))}</b><span>${esc(x.c.nr || numKey(x.c)[0] + (numKey(x.c)[1] < 1e6 ? numKey(x.c)[1] : ''))} · manquante</span></div>`
     : `<button class="pk" data-act="bPkMenu" data-g="${g}" data-p="${x.c.id}" data-f="${fi}" data-s="${i}"><small>${i + 1}</small><b>${esc(App.baseName(x.c.n).slice(0, 34))}</b><span>${esc(x.c.nr || '')} ${x.l?.l || ''} · ${money(x.u)}</span></button>`;
@@ -215,16 +224,34 @@ function planner(g, id){
    ${b.src === 'set' || b.sort === 'master' && b.src === 'set' ? `<label>Extension${sel('bset', Object.fromEntries(cat.expOrder.map(e => [e, App.expName(g, e)])), set)}</label>` : ''}
    <label class="full">Rangement${sel('sort', {...SORTS, ...(SORTS_G[g] || {})}, b.sort || 'set')}</label>
    ${b.sort !== 'master' ? `<label>Puis par${sel('sort2', {'':'—', ...Object.fromEntries(Object.entries({...SORTS, ...(SORTS_G[g] || {})}).filter(([k]) => !['master', b.sort].includes(k)).map(([k, v]) => [k, v.replace(/\s*\(.*\)$/, '')]))}, b.sort2 || '')}</label>
-   ${b.sort2 ? `<label>Puis par${sel('sort3', {'':'—', ...Object.fromEntries(Object.entries({...SORTS, ...(SORTS_G[g] || {})}).filter(([k]) => !['master', b.sort, b.sort2].includes(k)).map(([k, v]) => [k, v.replace(/\s*\(.*\)$/, '')]))}, b.sort3 || '')}</label>` : ''}` : ''}
+   ${b.sort2 ? `<label>Puis par${sel('sort3', {'':'—', ...Object.fromEntries(Object.entries({...SORTS, ...(SORTS_G[g] || {})}).filter(([k]) => !['master', b.sort, b.sort2].includes(k)).map(([k, v]) => [k, v.replace(/\s*\(.*\)$/, '')]))}, b.sort3 || '')}</label>` : ''}
+   ${b.sort2 && b.sort3 ? `<label>Puis par${sel('sort4', {'':'—', ...Object.fromEntries(Object.entries({...SORTS, ...(SORTS_G[g] || {})}).filter(([k]) => !['master', b.sort, b.sort2, b.sort3].includes(k)).map(([k, v]) => [k, v.replace(/\s*\(.*\)$/, '')]))}, b.sort4 || '')}</label>` : ''}` : ''}
    ${`<label class="row" style="font-weight:600"><input type="checkbox" data-chg="bSet" data-k="newPage" ${b.newPage !== false ? 'checked' : ''} style="width:22px;min-height:22px"> Nouvelle page à chaque groupe (extension, équipage, type…)</label>
-   <label class="row" style="font-weight:600"><input type="checkbox" data-chg="bSet" data-k="dupApart" ${b.dupApart ? 'checked' : ''} style="width:22px;min-height:22px"> Doublons à la fin</label>`}
+   <label class="row" style="font-weight:600"><input type="checkbox" data-chg="bSet" data-k="dupApart" ${b.dupApart ? 'checked' : ''} style="width:22px;min-height:22px"> Doublons à la fin (un exemplaire reste à sa place)</label>
+   <label class="row" style="font-weight:600"><input type="checkbox" data-chg="bSet" data-k="gradedSide" ${b.gradedSide ? 'checked' : ''} style="width:22px;min-height:22px"> Cartes gradées à côté du classeur</label>`}
   </div>
   ${man ? editHead(g, b, edit) : ''}${edit ? '' : `<div class="kpis"><div class="kpi"><b>${cards}</b><span>cartes à placer${miss ? ` + ${miss} cases réservées` : ''}</span></div><div class="kpi"><b>${faces.length}</b><span>faces utilisées</span></div><div class="kpi"><b class="${needSheets > (b.sheets || 20) ? 'L' : 'W'}">${needSheets}/${b.sheets || 20}</b><span>feuilles nécessaires</span></div></div>
   ${needSheets > (b.sheets || 20) ? `<div class="note" style="margin-top:10px;border-color:var(--loss)">Ton classeur est trop petit : il te manque ${needSheets - (b.sheets || 20)} feuille(s). Passe en ${(b.fmt || 9) < 12 ? '12' : '16'} cases par page ou prends un 2e classeur.</div>` : `<div class="note" style="margin-top:10px">${tips(b, faces.length, capFaces)}</div>`}`}
   ${edit ? '' : `<p class="mute bhint">✋ Glisse une carte vers une autre case pour la déplacer (sur téléphone : appui long puis glisse). Touche une carte pour l’empiler avec ses doublons ou la retirer du classeur.</p>`}
   <div class="row" style="margin:12px 0">${edit ? '' : `<button class="b ${custom ? '' : 'p'}" data-act="bCustom">${custom ? 'Modifier ma disposition' : 'Déplacer des cartes à la main'}</button><button class="b" data-act="bStackAll">Empiler tous les doublons</button>`}${custom && !edit ? '<button class="b" data-act="bAuto">Revenir au rangement automatique</button>' : ''}${b.src !== 'binder' && !man ? `<button class="b p" data-act="bAssign">Ranger ces cartes dans « ${esc(b.name)} »</button>` : ''}<button class="b" data-act="bPdf">Exporter le plan en PDF</button>${App.IMG_GAMES.includes(g) && !S.prof?.noImg ? `<button class="b" data-act="bImg">${S.sub.bimg === false ? 'Afficher les images' : 'Afficher les noms'}</button>` : ''}<button class="b" data-act="bEdit">Renommer</button><button class="b d" data-act="bDel">${t('Supprimer')}</button></div>
+  ${shelf(g, b, set, imgOn, edit)}
   <div class="pages">${faces.map((f, i) => `<section class="face"><h4><span>${faceName(b, i)}</span>${edit ? `<span class="pgmv"><button class="lnk" data-act="bPgMv" data-f="${i}" data-d="-1" ${i ? '' : 'disabled'} title="Reculer la page">◀</button><select data-chg="bPgTo" data-f="${i}" title="Déplacer la page">${faces.map((_, k) => `<option value="${k}" ${k === i ? 'selected' : ''}>${k === i ? 'Déplacer…' : '→ ' + faceName(b, k)}</option>`).join('')}</select><button class="lnk" data-act="bPgMv" data-f="${i}" data-d="1" ${i < faces.length - 1 ? '' : 'disabled'} title="Avancer la page">▶</button></span>` : `<span class="mute">${esc(f.label || '')}</span>`}</h4><div class="pkg" style="--c:${cols}">${Array.from({length:b.fmt || 9}, (_, j) => edit ? mpk(f.slots[j], j, i) : man && f.slots[j] && f.slots[j].q > 1 ? pocket(f.slots[j], j, i).replace('</small>', `</small><em class="pkq">×${f.slots[j].q}</em>`) : pocket(f.slots[j], j, i)).join('')}</div></section>`).join('') || '<div class="empty">Aucune carte à ranger avec ces réglages.</div>'}</div>`;
 }
+const shelf = (g, b, set, imgOn, edit) => { const L = sideLines(g, b, set);
+  const items = L.map(l => { const c = App.card(g, l.p) || {id:l.p, n:l.n}; return `<button class="sdc" data-act="bSideMenu" data-doc="${esc(l.doc)}" data-lid="${esc(l.lid)}" title="${esc(c.n)}">${imgOn ? App.thumb(g, c.id, c.n, '', l.l) + App.gradeBadge(l) : `<b>${esc(App.baseName(c.n).slice(0, 30))}</b>`}${l.q > 1 ? `<em class="pkq">×${l.q}</em>` : ''}<small>${esc(App.baseName(c.n).slice(0, 22))}</small></button>`; }).join('');
+  if (!L.length && !edit) return `<div class="shelf empty" data-drop="side"><span>📦 À côté du classeur : glisse ici une carte en toploader ou gradée qui ne rentre pas dans une case.</span></div>`;
+  return `<div class="shelf" data-drop="side"><div class="row sp"><b>📦 À côté du classeur <span class="mute">(${sum(L.map(l => l.q || 1))})</span></b><small class="mute">toploaders, cartes gradées… Touche une carte pour la remettre dans le classeur.</small></div><div class="sdrow">${items || '<span class="mute">Glisse une carte ici pour la poser à côté du classeur.</span>'}</div></div>`; };
+/* poser une ligne à côté / la remettre dans le classeur */
+const setSide = async (b, ids, on) => { const g = S.sub.cg; const bs = (S.prof?.binders || []).map(x => x.id !== b.id ? x : (() => { const y = {...x};
+    const side = new Set(y.side || []), uns = new Set(y.unside || []);
+    ids.forEach(id => { if (on) { side.add(id); uns.delete(id); } else { side.delete(id); uns.add(id); } });
+    y.side = [...side]; y.unside = [...uns];
+    if (on && y.pk) { const D = JSON.parse(JSON.stringify(y.pk)); Object.keys(D).forEach(k => { D[k] = D[k].filter(e => !ids.includes(e[0] + '|' + e[1])); if (!D[k].length) delete D[k]; }); y.pk = D; }
+    return y; })());
+  await App.saveProf({binders:bs}); };
+App.act.bSideMenu = async el => { const b = curB(); if (!b) return; const id = el.dataset.doc + '|' + el.dataset.lid; const l = lineOf(el.dataset.doc, el.dataset.lid); if (!l) return;
+  if (!await App.confirm('Remettre cette carte dans le classeur ? Elle reprend sa place dans le rangement (ou se place à la suite si ta disposition est personnalisée).', 'Remettre')) return;
+  await setSide(b, [id], false); App.render(); App.toast('Carte remise dans le classeur'); };
 const editHead = (g, b, edit) => {
   if (!edit) return `<div class="note" style="margin-top:10px">Disposition personnalisée enregistrée. Les nouvelles cartes de ce classeur se placent à la suite. ${S.sub.ball ? '' : 'Pages vides masquées.'} <button class="lnk" data-act="bAll">${S.sub.ball ? 'Masquer les pages vides' : 'Afficher toutes les pages'}</button></div>`;
   const m = S.sub.bmode || 'insert'; const nrm = (S.sub.brm || []).length;
@@ -232,14 +259,14 @@ const editHead = (g, b, edit) => {
   return `<div class="note bedit"><div class="row sp" style="gap:6px"><b>Mode déplacement</b><span class="row" style="gap:6px"><button class="b s" data-act="bUndo" ${(S.sub.bhist || []).length ? '' : 'disabled'} title="Annuler la dernière action">↶ Annuler</button><button class="b s p" data-act="bSave">Enregistrer</button><button class="b s" data-act="bCancel">Quitter</button></span></div>
   <div class="seg" style="margin:8px 0">${[['insert','Insérer'],['swap','Échanger'],['stack','Empiler'],['remove','Retirer'],['detail','Détail']].map(([k, l]) => `<button class="${m === k ? 'on' : ''}" data-act="bMode" data-m="${k}">${l}</button>`).join('')}</div>
   <small class="mute">${help} Les flèches ◀ ▶ en haut de chaque page déplacent la page entière.</small>
-  <div class="row" style="margin-top:8px;gap:6px"><button class="b s" data-act="bStackAll">Empiler tous les doublons</button><button class="lnk" data-act="bAll">${S.sub.ball ? 'Masquer les pages vides' : 'Afficher toutes les pages'}</button>${nrm ? `<span class="mute">${nrm} carte(s) retirée(s) à l’enregistrement</span>` : ''}</div>
+  <div class="row" style="margin-top:8px;gap:6px"><button class="b s" data-act="bStackAll">Empiler tous les doublons</button><button class="lnk" data-act="bAll">${S.sub.ball ? 'Masquer les pages vides' : 'Afficher toutes les pages'}</button>${nrm ? `<span class="mute">${nrm} carte(s) retirée(s) à l’enregistrement</span>` : ''}${(S.sub.bsd || []).length ? `<span class="mute">${S.sub.bsd.length} carte(s) posée(s) à côté à l’enregistrement</span>` : ''}</div>
   <div class="bdrop" data-drop="rm">🗑 Glisse une carte ici pour la retirer du classeur</div></div>`;
 };
 App.act.bAll = () => { S.sub.ball = !S.sub.ball; App.render(); };
 App.act.bMode = el => { S.sub.bmode = el.dataset.m; S.sub.bsel = null; App.render(); };
 /* historique pour « Annuler » */
-const snap = () => { const h = S.sub.bhist = S.sub.bhist || []; h.push(JSON.stringify({d:S.sub.bdraft, r:S.sub.brm || []})); if (h.length > 40) h.shift(); };
-App.act.bUndo = () => { const h = S.sub.bhist || []; const x = h.pop(); if (!x) return; const o = JSON.parse(x); S.sub.bdraft = o.d; S.sub.brm = o.r; S.sub.bsel = null; App.render(); };
+const snap = () => { const h = S.sub.bhist = S.sub.bhist || []; h.push(JSON.stringify({d:S.sub.bdraft, r:S.sub.brm || [], s:S.sub.bsd || []})); if (h.length > 40) h.shift(); };
+App.act.bUndo = () => { const h = S.sub.bhist || []; const x = h.pop(); if (!x) return; const o = JSON.parse(x); S.sub.bdraft = o.d; S.sub.brm = o.r; S.sub.bsd = o.s || []; S.sub.bsel = null; App.render(); };
 /* retirer du classeur toutes les cartes d'une case (la ligne de collection entière) */
 const rmKey = (D, k) => { const es = D[k] || []; if (!es.length) return []; const ids = new Set(es.map(e => e[0] + '|' + e[1]));
   Object.keys(D).forEach(kk => { const left = D[kk].filter(e => !ids.has(e[0] + '|' + e[1])); if (left.length) D[kk] = left; else delete D[kk]; });
@@ -265,13 +292,14 @@ App.act.bStackAll = async () => { const g = S.sub.cg; const b = curB(); if (!b) 
 const curB = () => (S.prof?.binders || []).find(x => x.id === S.sub.bid);
 const bSetOf = g => S.sub.bset || S.cat[g].expOrder.find(e => App.lines(g).some(l => String(l.e) === e)) || S.cat[g].expOrder[0];
 const startEdit = () => { const g = S.sub.cg; const b0 = curB(); const b = b0.sort === 'manual' ? {...b0, sort:'set'} : b0;
-  S.sub.bdraft = isCustom(b0) ? fullPk(g, b, bSetOf(g)) : autoPk(g, b, bSetOf(g)); S.sub.bedit = b0.id; S.sub.bsel = null; S.sub.bhist = []; S.sub.brm = []; S.sub.bmode = S.sub.bmode || 'insert'; };
+  S.sub.bdraft = isCustom(b0) ? fullPk(g, b, bSetOf(g)) : autoPk(g, b, bSetOf(g)); S.sub.bedit = b0.id; S.sub.bsel = null; S.sub.bhist = []; S.sub.brm = []; S.sub.bsd = []; S.sub.bmode = S.sub.bmode || 'insert'; };
 App.act.bCustom = () => { startEdit(); App.render(); };
-App.act.bCancel = async () => { if ((S.sub.bhist || []).length && !await App.confirm('Quitter sans enregistrer tes changements ?', 'Quitter')) return; S.sub.bedit = null; S.sub.bdraft = null; S.sub.bsel = null; S.sub.bhist = []; S.sub.brm = []; App.render(); };
+App.act.bCancel = async () => { if ((S.sub.bhist || []).length && !await App.confirm('Quitter sans enregistrer tes changements ?', 'Quitter')) return; S.sub.bedit = null; S.sub.bdraft = null; S.sub.bsel = null; S.sub.bhist = []; S.sub.brm = []; S.sub.bsd = []; App.render(); };
 App.act.bAuto = async () => { if (!await App.confirm('Revenir au rangement automatique ? Ta disposition personnalisée sera effacée.', 'Revenir')) return;
   const bs = (S.prof?.binders || []).map(x => x.id === S.sub.bid ? {...x, custom:false, pk:null, sort:x.sort === 'manual' ? 'set' : x.sort} : x); await App.saveProf({binders:bs}); App.render(); };
 App.act.bSave = async () => { const g = S.sub.cg; const pk = {}; Object.entries(S.sub.bdraft || {}).forEach(([k, es]) => { if (es && es.length) pk[k] = es; });
   const b0 = curB(); const ex = await persistRm(b0, S.sub.brm || []) || b0.ex || [];
+  if ((S.sub.bsd || []).length) { await setSide(b0, S.sub.bsd, true); S.sub.bsd = []; }
   const bs = (S.prof?.binders || []).map(x => x.id === S.sub.bid ? {...x, pk, ex, custom:true, sort:x.sort === 'manual' ? 'set' : x.sort} : x); await App.saveProf({binders:bs});
   const docs = {}; Object.values(pk).forEach(es => es.forEach(([d, lid]) => { const it = S.coll[d]?.items?.[lid]; if (it && it.bd !== S.sub.bid) (docs[d] = docs[d] || []).push(lid); }));
   for (const d in docs) { const doc = S.coll[d]; const items = {...doc.items}; docs[d].forEach(lid => items[lid] = {...items[lid], bd:S.sub.bid}); S.coll[d] = {...doc, items}; await App.Store.set(App.uPath(S.me, 'coll/' + d), S.coll[d]); }
@@ -309,7 +337,8 @@ const dragEnd = async (x, y) => { const d = drag; drag = null; clearTimeout(d.tm
   const t = pkAt(x, y); if (!t || t === d.el) return;
   const b = curB(); if (!b) return; const fresh = !(S.sub.bedit === b.id && S.sub.bdraft); if (fresh) startEdit();
   snap();
-  if (t.dataset.drop === 'rm') { const ids = rmKey(S.sub.bdraft, d.k); S.sub.brm = [...new Set([...(S.sub.brm || []), ...ids])]; App.toast('Retirée — enregistre pour valider'); }
+  if (t.dataset.drop === 'side') { const ids = [...new Set((S.sub.bdraft[d.k] || []).map(e => e[0] + '|' + e[1]))]; rmKey(S.sub.bdraft, d.k); S.sub.bsd = [...new Set([...(S.sub.bsd || []), ...ids])]; App.toast('Posée à côté — enregistre pour valider'); }
+  else if (t.dataset.drop === 'rm') { const ids = rmKey(S.sub.bdraft, d.k); S.sub.brm = [...new Set([...(S.sub.brm || []), ...ids])]; App.toast('Retirée — enregistre pour valider'); }
   else { const m = S.sub.bmode || 'insert'; movePk(d.k, t.dataset.f + '.' + t.dataset.s, ['swap', 'stack'].includes(m) ? m : 'insert'); }
   S.sub.bsel = null; App.render(); if (fresh) App.toast('Carte déplacée — clique sur « Enregistrer » quand tu as fini'); };
 document.addEventListener('pointerdown', e => { if (e.button > 0 || drag) return; const el = e.target.closest && e.target.closest('.pages .pk[data-f]:not(.empty-pk)');
@@ -346,8 +375,9 @@ App.act.bPkMenu = el => { const g = S.sub.cg; const b = curB(); if (!b) return; 
   App.modal(`<div class="row" style="flex-wrap:nowrap;gap:12px;align-items:flex-start"><div style="width:90px;flex:none">${App.thumb(g, c.id, c.n)}</div><div><h2 style="margin:0 0 4px">${esc(c.n)}</h2><p class="mute">${faceName(b, +el.dataset.f)} · case ${+el.dataset.s + 1} · ${di.have} exemplaire(s) dans cette case</p></div></div>
   ${di.avail ? `<div class="card" style="margin:12px 0"><b>Empiler les doublons dans cette case</b><p class="mute" style="margin:4px 0 8px">Tu as ${di.avail} autre(s) exemplaire(s) de cette carte ailleurs dans le classeur. Les cases libérées sont resserrées.</p>
   <div class="row"><label style="margin:0">Nombre de cartes dans la pile<input id="stN" type="number" min="${di.have}" max="${di.have + di.avail}" value="${di.have + di.avail}" style="width:90px"></label><button class="b p" id="stGo">Empiler</button></div></div>` : '<p class="mute" style="margin:12px 0">Pas d’autre exemplaire de cette carte dans ce classeur.</p>'}
-  <div class="row"><button class="b" data-act="cardInfo" data-g="${g}" data-p="${c.id}">Voir la fiche de la carte</button><button class="b" id="stMv">Déplacer des cartes à la main</button><button class="b d" id="stRm">Retirer du classeur</button></div>`);
+  <div class="row"><button class="b" data-act="cardInfo" data-g="${g}" data-p="${c.id}">Voir la fiche de la carte</button><button class="b" id="stMv">Déplacer des cartes à la main</button><button class="b" id="stSd">Mettre à côté du classeur</button><button class="b d" id="stRm">Retirer du classeur</button></div>`);
   $('#stMv').onclick = () => { App.close(); App.act.bCustom(); };
+  $('#stSd').onclick = async () => { App.close(); const ids = [...new Set((D[k] || []).map(e => e[0] + '|' + e[1]))]; await setSide(b, ids, true); App.render(); App.toast('Carte posée à côté du classeur'); };
   $('#stRm').onclick = async () => { const n = sum((D[k] || []).map(e => { const l = lineOf(e[0], e[1]); return l ? l.q || 1 : 0; }));
     App.close(); if (!await App.confirm(`Retirer cette carte du classeur « ${b.name} »${n > 1 ? ` (${n} exemplaires)` : ''} ? Elle reste dans ta collection, dans « Cartes pas encore rangées ».`, 'Retirer')) return;
     const ids = rmKey(D, k); const ex = await persistRm(b, ids) || b.ex || [];
@@ -402,7 +432,7 @@ App.act.bSet = async el => {
   if (['sort', 'src', 'fmt', 'newPage', 'dupApart'].includes(k) && isCustom(b)) {
     if (!await App.confirm('Changer ce réglage refait le rangement automatique : ta disposition personnalisée sera effacée.', 'Changer')) return App.render();
     b.custom = false; b.pk = null; if (b.sort === 'manual') b.sort = 'set'; }
-  b[k] = v; if (k === 'sort2' && !v) b.sort3 = ''; if (k === 'sort' && (v === b.sort2 || v === b.sort3)) { b.sort2 = ''; b.sort3 = ''; }
+  b[k] = v; if (k === 'sort2' && !v) { b.sort3 = ''; b.sort4 = ''; } if (k === 'sort3' && !v) b.sort4 = ''; if (k === 'sort' && [b.sort2, b.sort3, b.sort4].includes(v)) { b.sort2 = ''; b.sort3 = ''; b.sort4 = ''; }
   await App.saveProf({binders:bs}); App.render();
 };
 App.act.bAssign = async () => {

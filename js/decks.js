@@ -168,9 +168,16 @@ App.act.dkVer = el => { const d = curDeck(); const c0 = (d.cards || []).find(x =
   const vs = cat.list.filter(x => code ? App.cardCode(x) === code : norm(App.baseName(x.n)) === b).sort((a, b2) => (App.basePrice(d.g, a.id) ?? 1e9) - (App.basePrice(d.g, b2.id) ?? 1e9)).slice(0, 60);
   App.modal(`<h2>Quelle version ?</h2><p class="mute">${esc(App.baseName(c0.n))} : choisis la version de ta liste (normale, alt, manga, promo…).</p>
   <div class="cgrid">${vs.map(x => `<button class="ccard${x.id === c0.p ? ' on' : ''}" data-v="${x.id}">${App.thumb(d.g, x.id, x.n)}<b>${esc(x.n.replace(/^.*?\(/, '('))}</b><small class="mute">${esc(App.setOf(d.g, x.id, x.e))}</small><span class="val">${money(App.basePrice(d.g, x.id))}</span></button>`).join('')}</div>`);
-  $$('#mbody [data-v]').forEach(bt => bt.onclick = async () => { const nd = {...curDeck()}; nd.cards = (nd.cards || []).map(c => ({...c})); const c = nd.cards.find(x => x.p === c0.p && x.z === c0.z); const nc = App.card(d.g, bt.dataset.v);
-    const ex = nd.cards.find(x => x.p === nc.id && x.z === c.z && x !== c); if (ex) { ex.q += c.q; nd.cards = nd.cards.filter(x => x !== c); } else { c.p = nc.id; c.n = nc.n; }
-    App.close(); await save(nd); }); };
+  /* plusieurs versions d'une même carte : on peut n'en passer qu'une partie dans la version choisie */
+  const apply = async (vid, n) => { const nd = {...curDeck()}; nd.cards = (nd.cards || []).map(c => ({...c})); const c = nd.cards.find(x => x.p === c0.p && x.z === c0.z); const nc = App.card(d.g, vid); if (!c || !nc || nc.id === c.p) return App.close();
+    n = Math.max(1, Math.min(c.q, n || c.q)); const ex = nd.cards.find(x => x.p === nc.id && x.z === c.z && x !== c);
+    if (ex) ex.q += n; else nd.cards.splice(nd.cards.indexOf(c) + 1, 0, {...c, p:nc.id, n:nc.n, q:n});
+    c.q -= n; if (c.q <= 0) nd.cards = nd.cards.filter(x => x !== c);
+    App.close(); await save(nd); if (n < c0.q) App.toast(`${n} exemplaire(s) passé(s) dans cette version`); };
+  $$('#mbody [data-v]').forEach(bt => bt.onclick = () => { const vid = bt.dataset.v; if (c0.q <= 1 || +vid === c0.p) return apply(vid, c0.q);
+    App.modal(`<h2>Combien dans cette version ?</h2><p class="mute">Tu as ${c0.q} × ${esc(App.baseName(c0.n))}. Choisis combien d’exemplaires utilisent cette version ; les autres gardent la leur. Recommence pour une troisième version.</p>
+      <div class="row" style="flex-wrap:wrap;gap:8px;margin:12px 0">${Array.from({length:c0.q}, (_, i) => `<button class="b ${i + 1 === c0.q ? 'p' : ''}" data-n="${i + 1}">${i + 1 === c0.q ? `Les ${c0.q}` : i + 1}</button>`).join('')}</div>`);
+    $$('#mbody [data-n]').forEach(x => x.onclick = () => apply(vid, +x.dataset.n)); }); };
 App.act.dkSaveNotes = async () => { await save({...curDeck(), notes:$('#dkNotes').value}); App.toast('Notes enregistrées'); };
 App.act.dkDel = async () => { if (!await App.confirm('Supprimer ce deck ?', t('Supprimer'))) return; await App.delDeck(S.arg); App.go('decks'); };
 App.act.dkWish = async () => { const d = curDeck(); const nd = App.deckNeeds(d); const it = {...(S.wish[d.g]?.items || {})}; const mb = minByBase(d.g);
