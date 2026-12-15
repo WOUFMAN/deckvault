@@ -237,3 +237,22 @@ body.pkdragging{cursor:grabbing;-webkit-user-select:none;user-select:none}body.p
 .bdrop.over{background:color-mix(in oklab,var(--loss) 18%,transparent);color:var(--ink);border-style:solid}
 .bhint{font-size:13px;margin:10px 0 0}
 @media(max-width:520px){.bedit{top:56px;padding:10px}.bedit>small{display:none}}
+/* cadre de gradation */
+.ccard,.pk.wimg,.sdc{position:relative}
+.gbadge{position:absolute;left:6%;right:6%;top:4%;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:4px;padding:2px 6px;border-radius:4px;font:800 11px/1.25 system-ui,sans-serif;letter-spacing:.02em;color:#fff;background:linear-gradient(180deg,#d4202b,#a5121b);border:1px solid rgb(255 255 255/.55);box-shadow:0 3px 8px rgb(0 0 0/.45);pointer-events:none;text-transform:uppercase}
+.gbadge b{font-size:13px}
+.gbadge.g-bgs{background:linear-gradient(180deg,#2b2b2b,#0c0c0c);color:#e7c55a;border-color:#e7c55a}
+.gbadge.g-cgc{background:linear-gradient(180deg,#1f5fbf,#123f86)}
+.gbadge.g-pca{background:linear-gradient(180deg,#f7f7f7,#d9d9d9);color:#1a1a1a;border-color:#999}
+.gbadge.g-sgc{background:linear-gradient(180deg,#151515,#000);color:#fff;border-color:#4fb34f}
+.gbadge.g-collectaura{background:linear-gradient(180deg,#7a3cff,#4b1fb3)}
+.pages .pk .gbadge{font-size:9px;padding:1px 4px;top:3%}.pages .pk .gbadge b{font-size:10px}
+/* à côté du classeur */
+.shelf{margin:12px 0;padding:12px;border-radius:var(--r);border:2px dashed color-mix(in oklab,var(--gold) 55%,var(--line));background:color-mix(in oklab,var(--gold) 6%,var(--bg2))}
+.shelf.empty{padding:10px 14px;font-size:13px;color:var(--mute);border-width:1px}
+.shelf.over{background:color-mix(in oklab,var(--gold) 20%,var(--bg2));border-style:solid}
+.sdrow{display:flex;gap:10px;overflow-x:auto;padding:8px 2px 2px}
+.sdc{flex:0 0 auto;width:96px;display:grid;gap:4px;text-align:center;padding:6px;border-radius:10px;background:var(--bg2);border:1px solid var(--line);box-shadow:0 6px 14px -8px rgb(0 0 0/.5)}
+.sdc .cimg{width:100%;border-radius:6px;outline:2px solid rgb(255 255 255/.5);outline-offset:-2px}
+.sdc small{font-size:11px;color:var(--mute);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.sdc .pkq{position:absolute;right:4px;bottom:24px}
