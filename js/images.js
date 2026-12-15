@@ -106,8 +106,28 @@ App.opVariants = id => { const c = App.card('onepiece', id); const code = c && (
   return code && o && o.pc && o.pc[code] ? o.pc[code].filter(v => /^One Piece/i.test(v[1] || '')).map(([label, set, h]) => ({label, set, h, jp:/japanese|chinese/i.test(set)})) : []; };
 /* choix de l'image PriceCharting d'une fiche sans image exacte (avec cache) */
 let pkCache = new Map(), pkFor = null, pkUser = null;
+/* choix d'image partagés entre amis : le choix le plus récent parmi les versions officielles s'applique pour tout le monde
+   (les photos personnelles restent propres à chacun) */
+let shared = null, sharedP = null;
+const isPhoto = v => v && (Array.isArray(v) ? String(v[1]).startsWith('D:') : String(v).startsWith('data:'));
+App.loadSharedPicks = () => sharedP || (sharedP = (async () => { if (!S.me || !App.Store?.list) return;
+  try { const ps = await App.Store.list('u'); const best = {};
+    for (const p of ps) { const ip = p.imgPick || {}, it = p.imgPickT || {};
+      for (const k of new Set([...Object.keys(ip), ...Object.keys(it)])) { const v = ip[k] ?? ''; if (isPhoto(v)) continue; const t = it[k] || 0;
+        if (!best[k] || t > best[k].t) best[k] = {v, t}; } }
+    shared = best; Object.keys(best).forEach(k => k.startsWith('pk') ? App.forgetImg('pokemon', k.slice(2)) : App.forgetImg('onepiece', k)); pkCache = new Map(); App.rerender?.();
+  } catch {} })());
+setTimeout(() => App.loadSharedPicks(), 4000);
+/* image choisie pour une fiche : ma photo d'abord, sinon le choix le plus récent (le mien ou celui d'un ami) */
+App.pickOf = k => { const mine = S.prof?.imgPick?.[k]; if (isPhoto(mine)) return mine;
+  const mt = S.prof?.imgPickT?.[k] || 0; const sh = shared?.[k];
+  if (sh && sh.t > mt) return sh.v || null; return mine || null; };
+App.savePick = async (k, v) => { const ip = {...(S.prof?.imgPick || {})}, it = {...(S.prof?.imgPickT || {})};
+  if (v) ip[k] = v; else delete ip[k]; it[k] = Date.now();
+  if (shared && !isPhoto(v)) shared[k] = {v:v || '', t:it[k]};
+  await App.saveProf({imgPick:ip, imgPickT:it}); };
 App.opPick = id => {
-  const u = S.prof?.imgPick?.[id]; if (u) return {label:u[0], h:u[1], set:u[2] || '', jp:/japanese|chinese/i.test(u[2] || ''), user:1};
+  const u = App.pickOf(id); if (u) return {label:u[0], h:u[1], set:u[2] || '', jp:/japanese|chinese/i.test(u[2] || ''), user:1};
   const o = S.cat.onepiece?.opi; if (!o || o.m?.[id]) return null;
   const of = o.off?.[id]; if (of) return {label:of.l, h:'O:' + of.p, set:'Liste officielle Bandai', jp:/japonaise/.test(of.l)}; // réimpressions trouvées sur les sites officiels
   if (pkFor !== o || pkUser !== S.prof?.imgPick) { pkCache = new Map(); pkFor = o; pkUser = S.prof?.imgPick; }
@@ -157,7 +177,7 @@ const LIM = 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/';
 const pickUrl = p => String(p.h).startsWith('D:') ? p.h.slice(2) : String(p.h).startsWith('O:') ? p.h.slice(2) : String(p.h).startsWith('L:') ? LIM + p.h.slice(2) + '_EN.webp' : PC_IMG + p.h + '/240.jpg';
 /* choix manuel de l'image : variantes connues de la carte + recherche libre (nom, coffret ou numéro, ex. ST01-001) */
 App.pickImg = (id, q='') => {
-  const o = S.cat.onepiece?.opi || {}; const cur = S.prof?.imgPick?.[id]; const c = App.card('onepiece', id);
+  const o = S.cat.onepiece?.opi || {}; const cur = App.pickOf(id); const c = App.card('onepiece', id);
   let vs = App.opVariants(id).map(v => ({...v, k:v.h}));
   const nq = norm(q).trim();
   if (nq) { const words = nq.split(/\s+/); const seen = new Set(); vs = [];
@@ -174,8 +194,7 @@ App.pickImg = (id, q='') => {
   <input id="piQ" placeholder="Chercher une autre version…" value="${esc(q)}" style="width:100%;margin:6px 0 10px">
   <div class="cgrid">${vs.map((v, i) => `<button class="ccard${cur && cur[1] === v.h ? ' on' : ''}" data-i="${i}"><img class="cimg" src="${esc(pickUrl(v))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="if(!this.dataset.fb&&this.src.includes('_EN.webp')){this.dataset.fb=1;this.src=this.src.replace('_EN.webp','_JP.webp')}else if(this.dataset.fb||this.src.includes('limitless'))this.closest('button').remove()"><b>${esc(v.label || 'Version normale')}</b><small class="mute">${esc(v.set)}</small></button>`).join('') || '<div class="empty">Aucune version trouvée. Essaie un autre mot ou le numéro de la carte.</div>'}</div>
   <div class="row" style="margin-top:12px"><button class="b" id="piPh">📷 Utiliser ma propre photo</button>${cur ? '<button class="b" id="piClr">Retirer mon choix</button>' : ''}<button class="b" id="piX">Annuler</button></div>`);
-  const save = async val => { const ip = {...(S.prof?.imgPick || {})}; if (val) ip[id] = val; else delete ip[id];
-    await App.saveProf({imgPick:ip}); App.forgetImg('onepiece', id); App.close(); App.render(); };
+  const save = async val => { await App.savePick(String(id), val); pkCache = new Map(); App.forgetImg('onepiece', id); App.close(); App.render(); if (val && !String(val[1]).startsWith('D:')) App.toast('Image changée pour toi et tes amis'); };
   document.querySelectorAll('#mbody .ccard[data-i]').forEach(b => b.onclick = () => { const v = vs[+b.dataset.i]; save([v.label || 'Version normale', v.h, v.set || '']); });
   const clr = document.getElementById('piClr'); if (clr) clr.onclick = () => save(null);
   document.getElementById('piPh').onclick = async () => { const d = await App.photoPick(); if (d) { await save(['Ma photo', 'D:' + d, '']); App.toast('Photo enregistrée'); } };
@@ -195,13 +214,12 @@ const pkUrl = v => 'https://assets.tcgdex.net/' + (v[0] === '@' ? v.slice(1) : '
 App.pickPk = async (id, q) => {
   const c = App.card('pokemon', id); if (!c) return;
   if (q == null) q = App.baseName(c.n).replace(/\s*\[.*$/, '').replace(/\bGold Star\b/i, 'Star').trim();
-  const cur = S.prof?.imgPick?.['pk' + id];
+  const cur = App.pickOf('pk' + id);
   App.modal(`<h2>Changer l’image</h2><p class="mute" style="font-size:14px">${esc(c.n)} · ${esc(App.expName('pokemon', c.e))}</p>
     <div class="search"><input id="ppQ" value="${esc(q)}" placeholder="Nom de la carte (en anglais)"></div>
     <div id="ppR" class="cgrid" style="margin-top:12px"><div class="empty" style="grid-column:1/-1">Recherche…</div></div>
     <div class="row" style="margin-top:12px"><button class="b" id="ppPh">📷 Utiliser ma propre photo</button>${cur ? '<button class="b" id="ppClr">Revenir à l’image automatique</button>' : ''}<button class="b" id="ppX">Fermer</button></div>`);
-  const save = async u => { const ip = {...(S.prof?.imgPick || {})}; if (u) ip['pk' + id] = u; else delete ip['pk' + id];
-    await App.saveProf({imgPick:ip}); App.forgetImg('pokemon', id); App.close(); App.render(); App.toast('Image enregistrée'); };
+  const save = async u => { await App.savePick('pk' + id, u); App.forgetImg('pokemon', id); App.close(); App.render(); App.toast(u && !u.startsWith('data:') ? 'Image changée pour toi et tes amis' : 'Image enregistrée'); };
   document.getElementById('ppX').onclick = () => App.close();
   const clr = document.getElementById('ppClr'); if (clr) clr.onclick = () => save(null);
   document.getElementById('ppPh').onclick = async () => { const d = await App.photoPick(); if (d) await save(d); };
@@ -274,14 +292,14 @@ const langUrl = (u, lang) => lang === 'JP' && /\/one-piece\/.*_EN\.webp$/.test(u
 const syncUrl = (g, id) => {
   if (g === 'onepiece') { const p = App.opPick?.(id); if (p) return pickUrl(p); const m = S.cat.onepiece?.opi?.m?.[id] || App.opApprox?.(id); return m ? 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/' + m + '_EN.webp' : null; }
   if (g === 'pokemon' && !pkMapP) pkMap();
-  if (g === 'pokemon') { const pk = S.prof?.imgPick?.['pk' + id]; if (pk) return pk.startsWith('data:') ? pk : pk + '/low.webp'; }
+  if (g === 'pokemon') { const pk = App.pickOf('pk' + id); if (pk) return pk.startsWith('data:') ? pk : pk + '/low.webp'; }
   if (g === 'pokemon' && pkMapV && pkMapV[id]) return pkUrl(pkMapV[id]);
   return null;
 };
 App.thumb = (g, id, name, cls='', lang='') => {
   if (S.prof?.noImg) return '';
   if (!lang && g === 'onepiece') { const c = App.card(g, id); if (c && /non-english|japanese/i.test(App.expName(g, c.e))) lang = 'JP'; } // fiche des éditions asiatiques
-  const u0 = (g === 'pokemon' && S.prof?.imgPick?.['pk' + id] && syncUrl(g, id)) || App.imgUrl(g, id) || syncUrl(g, id);
+  const u0 = (((g === 'pokemon' && App.pickOf('pk' + id)) || (g === 'onepiece' && App.pickOf(String(id)))) && syncUrl(g, id)) || App.imgUrl(g, id) || syncUrl(g, id);
   if (u0) { const u = langUrl(u0, lang);
     const alt = altUrl(u); const fb = alt ? `if(!this.dataset.fb){this.dataset.fb=1;this.src='${esc(alt)}';return;}` : '';
     const apx = g === 'onepiece' && App.opIsApprox(id) ? `<i class="apx" title="Image approchée : cette version précise n’a pas d’image connue. Ouvre la carte puis « Changer l’image » pour choisir la bonne.">≈</i>` : '';
