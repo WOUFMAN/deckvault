@@ -306,11 +306,9 @@ App.rarOf = (g, id) => { const cat = S.cat[g]; if (!cat) return '';
     const fix = r => { r = String(r || '').toUpperCase().trim(); return OP_RN[r] || r; };
     const base = fix(cat.orar?.[code]); const path = cat.opi?.m?.[id]; const img = path ? path.split('/').pop().toUpperCase() : '';
     const pr = img && cat.orarp?.[img] ? fix(cat.orarp[img]) : '';
-    if (pr && pr !== base) return pr; if (/_P\d+$/.test(img) && base) return base + ' parallèle';
-    if (!path && / \(V\.[2-9]\)/.test(c.n) && base) return base + ' parallèle';
-    return base; }
+    return pr || base; }
   return App.card(g, id)?.ra || ''; };
-const RAR_ORD = {C:1, UC:2, R:3, P:3.5, 'DON!!':0.5, L:4, SR:5, SEC:7, SP:8, TR:9};
+const RAR_ORD = {C:1, UC:2, R:3, P:3.5, PR:3.5, 'DON!!':0.5, L:4, SR:5, SEC:7, SP:8, TR:9};
 App.rarRank = r => { if (!r) return 0; const par = / parallèle$/.test(r); const b = r.replace(/ parallèle$/, '');
   if (RAR_ORD[b] != null) return RAR_ORD[b] + (par ? .5 : 0);
   const n = b.toLowerCase(); const kw = [['mega hyper', 9.5], ['hyper', 9], ['special illustration', 8.5], ['secret', 8], ['gold', 8], ['shiny ultra', 7.8], ['ultra', 7], ['illustration', 6.5], ['shiny', 6.3], ['ace spec', 6], ['radiant', 6], ['amazing', 6], ['triple', 5.8], ['double', 5.5], ['vmax', 5.2], ['vstar', 5.2], ['holo', 4.5], ['promo', 3.5], ['rare', 4], ['uncommon', 2], ['common', 1]];
