@@ -194,11 +194,14 @@ def main():
     now = int(time.time())
     codes = {c for c, _, _ in products.values()}
     tr_codes = {products[p][0] for p in tracked if p in products}
+    # fiches chères sans image (promos de tournoi…) : traitées comme celles des collections
+    tr_codes |= {products[p][0] for p, u in prev.items() if not u and (prices.get(p) or 0) >= 30}
     unmatched = {products[p][0] for p, u in prev.items() if not u}
     old_fmt = {c for c in codes if c in pages and any(len(x) < 5 for x in pages[c]["v"])}
     todo = sorted(c for c in codes if c not in pages or c in old_fmt)
     todo.sort(key=lambda c: c not in tr_codes)
-    todo += sorted((c for c in unmatched if c in pages and now - pages[c].get("t", 0) > REFRESH),
+    # cartes des collections sans image : relues tous les 2 jours (une nouvelle version promo apparaît vite sur Limitless)
+    todo += sorted((c for c in unmatched if c in pages and now - pages[c].get("t", 0) > (2 * 86400 if c in tr_codes else REFRESH)),
                    key=lambda c: (c not in tr_codes, pages[c].get("t", 0)))
     start, n, errs = time.time(), 0, 0
     for code in todo:
