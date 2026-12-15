@@ -256,3 +256,5 @@ body.pkdragging{cursor:grabbing;-webkit-user-select:none;user-select:none}body.p
 .sdc .cimg{width:100%;border-radius:6px;outline:2px solid rgb(255 255 255/.5);outline-offset:-2px}
 .sdc small{font-size:11px;color:var(--mute);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .sdc .pkq{position:absolute;right:4px;bottom:24px}
+
+button.chip{cursor:pointer;min-height:30px;padding:4px 10px;border:1px solid var(--line)}button.chip.on{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff;border-color:transparent}button.chip.on .mute{color:rgb(255 255 255/.8)}
