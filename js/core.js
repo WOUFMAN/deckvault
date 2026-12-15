@@ -323,7 +323,10 @@ App.search = (g, q, opt={}) => {
   const pool = opt.sealed ? cat.sealed : opt.all ? cat.list.concat(cat.sealed) : cat.list;
   const out = [];
   // on cherche aussi dans le nom de l'extension et la provenance (coffret, promo…) : « base shop », « anniversary », « romance dawn »…
-  const ext = c => c._x ?? (c._x = norm((cat.expName?.[c.e] || '') + ' ' + (cat.src?.[c.id] || '') + ' ' + (g === 'onepiece' && App.opPick ? (App.opPick(c.id)?.label || '') : '')));
+  // One Piece : les leaders promo sans numéro de la catégorie « Promos » sont les leaders arc-en-ciel (rainbow) des tournois
+  if (g === 'onepiece' && !cat._leadN) { cat._leadN = new Set(); for (const c of cat.list) { const code = App.cardCode(c); if (code && cat.kinds?.[code] === 'L') cat._leadN.add(norm(App.baseName(c.n).replace(/\s*\(.*$/, ''))); } }
+  const rb = c => g === 'onepiece' && !App.cardCode(c) && /^promos$/i.test(cat.expName?.[c.e] || '') && cat._leadN.has(norm(App.baseName(c.n).replace(/\s*\(.*$/, ''))) ? ' rainbow arc en ciel leader' : '';
+  const ext = c => c._x ?? (c._x = norm((cat.expName?.[c.e] || '') + ' ' + (cat.src?.[c.id] || '') + ' ' + (g === 'onepiece' && App.opPick ? (App.opPick(c.id)?.label || '') : '') + rb(c)));
   for (const c of pool) { if (words.every(w => c.k.includes(w) || (c.nr && norm(c.nr).includes(w)) || ext(c).includes(w))) { out.push(c); if (out.length >= 2000) break; } }
   const q0 = norm(q); const alt = c => /non-english|asia|pre-release|prerelease|release event|jumbo|chinese|japanese|korean/i.test(cat.expName?.[c.e] || '') ? 1 : 0;
   const inName = c => words.every(w => c.k.includes(w)) ? 0 : 1;

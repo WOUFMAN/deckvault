@@ -153,7 +153,7 @@ App.opStamp = o => { const t = o?.st?.t; if (!t || LS.get('dv_opt', 0) === t) re
 App.forgetImg = (g, id) => { delete cache[key(g, id)]; saveCache(); };
 /* choix manuel de l'image parmi les variantes PriceCharting */
 const LIM = 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/';
-const pickUrl = p => String(p.h).startsWith('L:') ? LIM + p.h.slice(2) + '_EN.webp' : PC_IMG + p.h + '/240.jpg';
+const pickUrl = p => String(p.h).startsWith('D:') ? p.h.slice(2) : String(p.h).startsWith('L:') ? LIM + p.h.slice(2) + '_EN.webp' : PC_IMG + p.h + '/240.jpg';
 /* choix manuel de l'image : variantes connues de la carte + recherche libre (nom, coffret ou numéro, ex. ST01-001) */
 App.pickImg = (id, q='') => {
   const o = S.cat.onepiece?.opi || {}; const cur = S.prof?.imgPick?.[id]; const c = App.card('onepiece', id);
@@ -171,14 +171,22 @@ App.pickImg = (id, q='') => {
   App.modal(`<h2>Choisir l'image</h2><p class="mute">${esc(c?.n || '')} : touche la version que tu possèdes. Si elle n'est pas là, cherche-la par nom, coffret ou numéro de carte (ex. « rainbow », « flagship », « ST01-001 »).</p>
   <input id="piQ" placeholder="Chercher une autre version…" value="${esc(q)}" style="width:100%;margin:6px 0 10px">
   <div class="cgrid">${vs.map((v, i) => `<button class="ccard${cur && cur[1] === v.h ? ' on' : ''}" data-i="${i}"><img class="cimg" src="${esc(pickUrl(v))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="if(!this.dataset.fb&&this.src.includes('_EN.webp')){this.dataset.fb=1;this.src=this.src.replace('_EN.webp','_JP.webp')}"><b>${esc(v.label || 'Version normale')}</b><small class="mute">${esc(v.set)}</small></button>`).join('') || '<div class="empty">Aucune version trouvée. Essaie un autre mot ou le numéro de la carte.</div>'}</div>
-  <div class="row" style="margin-top:12px">${cur ? '<button class="b" id="piClr">Retirer mon choix</button>' : ''}<button class="b" id="piX">Annuler</button></div>`);
+  <div class="row" style="margin-top:12px"><button class="b" id="piPh">📷 Utiliser ma propre photo</button>${cur ? '<button class="b" id="piClr">Retirer mon choix</button>' : ''}<button class="b" id="piX">Annuler</button></div>`);
   const save = async val => { const ip = {...(S.prof?.imgPick || {})}; if (val) ip[id] = val; else delete ip[id];
     await App.saveProf({imgPick:ip}); App.forgetImg('onepiece', id); App.close(); App.render(); };
   document.querySelectorAll('#mbody .ccard[data-i]').forEach(b => b.onclick = () => { const v = vs[+b.dataset.i]; save([v.label || 'Version normale', v.h, v.set || '']); });
   const clr = document.getElementById('piClr'); if (clr) clr.onclick = () => save(null);
+  document.getElementById('piPh').onclick = async () => { const d = await App.photoPick(); if (d) { await save(['Ma photo', 'D:' + d, '']); App.toast('Photo enregistrée'); } };
   document.getElementById('piX').onclick = () => App.close();
   let tm; const qi = document.getElementById('piQ'); qi.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { App.pickImg(id, qi.value); const n = document.getElementById('piQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 300); };
 };
+/* photo personnelle d'une carte : réduite (≈ 30 Ko) et gardée dans le profil */
+App.photoPick = () => new Promise(ok => { const inp = Object.assign(document.createElement('input'), {type:'file', accept:'image/*'});
+  inp.onchange = () => { const f = inp.files && inp.files[0]; if (!f) return ok(null); const img = new Image(); const u = URL.createObjectURL(f);
+    img.onload = () => { const W = 320, H = Math.round(W * img.naturalHeight / img.naturalWidth); const cv = Object.assign(document.createElement('canvas'), {width:W, height:H});
+      cv.getContext('2d').drawImage(img, 0, 0, W, H); URL.revokeObjectURL(u); ok(cv.toDataURL('image/jpeg', 0.8)); };
+    img.onerror = () => { URL.revokeObjectURL(u); App.toast('Image illisible'); ok(null); }; img.src = u; };
+  inp.click(); });
 /* adresse d'image TCGdex : « serie/set/num » (anglais) ou « @ja/serie/set/num » (éditions asiatiques) */
 const pkUrl = v => 'https://assets.tcgdex.net/' + (v[0] === '@' ? v.slice(1) : 'en/' + v) + '/low.webp';
 /* Pokémon : choisir soi-même l'image dans TCGdex (recherche par nom) */
@@ -189,11 +197,12 @@ App.pickPk = async (id, q) => {
   App.modal(`<h2>Changer l’image</h2><p class="mute" style="font-size:14px">${esc(c.n)} · ${esc(App.expName('pokemon', c.e))}</p>
     <div class="search"><input id="ppQ" value="${esc(q)}" placeholder="Nom de la carte (en anglais)"></div>
     <div id="ppR" class="cgrid" style="margin-top:12px"><div class="empty" style="grid-column:1/-1">Recherche…</div></div>
-    <div class="row" style="margin-top:12px">${cur ? '<button class="b" id="ppClr">Revenir à l’image automatique</button>' : ''}<button class="b" id="ppX">Fermer</button></div>`);
+    <div class="row" style="margin-top:12px"><button class="b" id="ppPh">📷 Utiliser ma propre photo</button>${cur ? '<button class="b" id="ppClr">Revenir à l’image automatique</button>' : ''}<button class="b" id="ppX">Fermer</button></div>`);
   const save = async u => { const ip = {...(S.prof?.imgPick || {})}; if (u) ip['pk' + id] = u; else delete ip['pk' + id];
     await App.saveProf({imgPick:ip}); App.forgetImg('pokemon', id); App.close(); App.render(); App.toast('Image enregistrée'); };
   document.getElementById('ppX').onclick = () => App.close();
   const clr = document.getElementById('ppClr'); if (clr) clr.onclick = () => save(null);
+  document.getElementById('ppPh').onclick = async () => { const d = await App.photoPick(); if (d) await save(d); };
   const run = async qq => { const box = document.getElementById('ppR'); if (!box) return;
     let list = [];
     try { list = await fetch('https://api.tcgdex.net/v2/en/cards?name=' + encodeURIComponent(qq)).then(r => r.ok ? r.json() : []); } catch {}
@@ -263,7 +272,7 @@ const langUrl = (u, lang) => lang === 'JP' && /\/one-piece\/.*_EN\.webp$/.test(u
 const syncUrl = (g, id) => {
   if (g === 'onepiece') { const p = App.opPick?.(id); if (p) return pickUrl(p); const m = S.cat.onepiece?.opi?.m?.[id] || App.opApprox?.(id); return m ? 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/' + m + '_EN.webp' : null; }
   if (g === 'pokemon' && !pkMapP) pkMap();
-  if (g === 'pokemon') { const pk = S.prof?.imgPick?.['pk' + id]; if (pk) return pk + '/low.webp'; }
+  if (g === 'pokemon') { const pk = S.prof?.imgPick?.['pk' + id]; if (pk) return pk.startsWith('data:') ? pk : pk + '/low.webp'; }
   if (g === 'pokemon' && pkMapV && pkMapV[id]) return pkUrl(pkMapV[id]);
   return null;
 };
