@@ -33,14 +33,14 @@ function viewCards(g){
   const q = norm(S.sub.cq); if (q) L = L.filter(l => norm((App.card(g, l.p)?.n || l.n) + ' ' + App.expName(g, l.e)).includes(q));
   if (S.sub.cb) L = L.filter(l => (l.bd || '') === S.sub.cb);
   if (S.sub.cl) L = L.filter(l => l.l === S.sub.cl);
-  const srt = {val:(a, b) => App.lineVal(b) - App.lineVal(a), rar:(a, b) => App.rarRank(App.rarOf(a.g, b.p)) - App.rarRank(App.rarOf(a.g, a.p)) || App.lineVal(b) - App.lineVal(a), qty:(a, b) => (qtyOf[b.g + b.p] || 0) - (qtyOf[a.g + a.p] || 0) || (b.q || 0) - (a.q || 0) || App.lineVal(b) - App.lineVal(a), name:(a, b) => (a.n || '').localeCompare(b.n || ''), date:(a, b) => (b.ts || 0) - (a.ts || 0) || (b.d || '').localeCompare(a.d || '') || String(b.lid).localeCompare(String(a.lid)), set:(a, b) => (b.e - a.e) || (a.n || '').localeCompare(b.n || '')}[S.sub.cs];
+  const srt = {val:(a, b) => (App.unit(b.g, b) ?? -1) - (App.unit(a.g, a) ?? -1) || App.lineVal(b) - App.lineVal(a), rar:(a, b) => App.rarRank(App.rarOf(a.g, b.p)) - App.rarRank(App.rarOf(a.g, a.p)) || App.lineVal(b) - App.lineVal(a), qty:(a, b) => (qtyOf[b.g + b.p] || 0) - (qtyOf[a.g + a.p] || 0) || (b.q || 0) - (a.q || 0) || App.lineVal(b) - App.lineVal(a), name:(a, b) => (a.n || '').localeCompare(b.n || ''), date:(a, b) => (b.ts || 0) - (a.ts || 0) || (b.d || '').localeCompare(a.d || '') || String(b.lid).localeCompare(String(a.lid)), set:(a, b) => (b.e - a.e) || (a.n || '').localeCompare(b.n || '')}[S.sub.cs];
   const qtyOf = {}; App.lines(g).forEach(l => { qtyOf[l.g + l.p] = (qtyOf[l.g + l.p] || 0) + (l.q || 0); }); // même carte sur plusieurs lignes (langues, états) : total
   L.sort(srt);
   const binders = S.prof?.binders || [];
   const shown = L.slice(0, S.sub.cn);
   return `<div class="row" style="margin:6px 0 10px"><button class="b p" data-act="addCard" data-s="${sealed ? 1 : ''}">+ ${t('Ajouter')}</button>${sealed ? '' : `<button class="b" data-act="bulkAdd">Ajout par extension</button><button class="b" data-act="importCsv">${t('Importer')} CSV</button>`}<button class="b" data-act="cTab" data-t="binders">${t('Classeurs')}</button></div>
   <div class="filters"><div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Filtrer ma collection" value="${esc(S.sub.cq)}" data-inp="cFilter" aria-label="Filtrer ma collection"></div>
-  <label>Trier<select data-chg="cSort">${[['val','Valeur'],['rar','Rareté'],['qty','Nombre d’exemplaires'],['name','Nom'],['date','Ajout récent'],['set','Extension']].map(([k, l]) => `<option value="${k}" ${S.sub.cs === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+  <label>Trier<select data-chg="cSort">${[['val','Valeur (à l’unité)'],['rar','Rareté'],['qty','Nombre d’exemplaires'],['name','Nom'],['date','Ajout récent'],['set','Extension']].map(([k, l]) => `<option value="${k}" ${S.sub.cs === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
   <label>Classeur<select data-chg="cBinder"><option value="">Tous</option>${binders.map(b => `<option value="${esc(b.id)}" ${S.sub.cb === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
   <label>Langue<select data-chg="cLang"><option value="">Toutes</option>${App.langOpts(S.sub.cl)}</select></label></div>
   <div class="row sp" style="margin-bottom:8px"><span class="mute" style="font-size:14px">${L.length} ligne(s)</span><div class="seg"><button class="${S.sub.cv !== 'list' ? 'on' : ''}" data-act="cView" data-v="grid">Grille</button><button class="${S.sub.cv === 'list' ? 'on' : ''}" data-act="cView" data-v="list">Liste</button></div></div>
@@ -49,10 +49,10 @@ function viewCards(g){
   <p class="mute" style="font-size:13px;margin-top:12px">Cote : prix « tendance » Cardmarket, ajusté selon l’état et la langue (coefficients réglables dans ton profil). Les prix d’un produit Cardmarket ne distinguent pas l’état ni la langue.</p>`;
 }
 const lineRow = (g, l) => { const c = App.card(g, l.p); const u = App.unit(g, l);
-  return `<button class="li" data-act="editLine" data-doc="${esc(l.doc)}" data-lid="${esc(l.lid)}">${App.thumb(g, l.p, c ? c.n : l.n, 'sm', l.l)}<span class="t"><b>${l.q > 1 ? `<span class="mute">${l.q}×</span> ` : ''}${esc(c ? c.n : l.n)}</b><small>${esc(App.setOf(g, l.p, l.e))}${c?.nr ? ' · ' + esc(c.nr) : ''} ${chips(l)}</small></span><span class="v">${money(u == null ? null : u * l.q)}${l.q > 1 && u != null ? `<small class="mute" style="display:block">${money(u)} /u</small>` : ''}</span></button>`; };
+  return `<button class="li" data-act="editLine" data-doc="${esc(l.doc)}" data-lid="${esc(l.lid)}">${App.thumb(g, l.p, c ? c.n : l.n, 'sm', l.l)}<span class="t"><b>${l.q > 1 ? `<span class="mute">${l.q}×</span> ` : ''}${esc(c ? c.n : l.n)}</b><small>${esc(App.setOf(g, l.p, l.e))}${c?.nr ? ' · ' + esc(c.nr) : ''} ${chips(l)}</small></span><span class="v">${money(u)}${l.q > 1 && u != null ? `<small class="mute" style="display:block">total ${money(u * l.q)}</small>` : ''}</span></button>`; };
 App.lineRow = lineRow;
 const gridItem = (g, l) => { const c = App.card(g, l.p); const u = App.unit(g, l); const nm = c ? c.n : l.n;
-  return `<button class="ccard" data-act="editLine" data-doc="${esc(l.doc)}" data-lid="${esc(l.lid)}">${S.prof?.noImg ? '' : `<span class="zb" data-act="zoomCard" data-g="${g}" data-p="${l.p}" role="button" aria-label="Voir l’image en grand" title="Voir en grand">⤢</span>`}${App.thumb(g, l.p, nm, '', l.l)}${App.gradeBadge(l)}${l.q > 1 ? `<span class="qty">×${l.q}</span>` : ''}<b>${esc(App.baseName(nm))}</b><small class="mute">${esc(App.setOf(g, l.p, l.e))}${(() => { const r = App.rarOf(g, l.p); return r ? ' · ' + esc(r) : ''; })()}${l.l ? ' · ' + esc(l.l) : ''}${l.c && l.c !== 'NM' ? ' · ' + esc(l.c) : ''}${l.gr ? ' · ' + esc(l.gr.co + ' ' + l.gr.no) : ''}</small><span class="val">${money(u == null ? null : u * l.q)}${l.q > 1 && u != null ? `<small>${money(u)} /u</small>` : ''}</span></button>`; };
+  return `<button class="ccard" data-act="editLine" data-doc="${esc(l.doc)}" data-lid="${esc(l.lid)}">${S.prof?.noImg ? '' : `<span class="zb" data-act="zoomCard" data-g="${g}" data-p="${l.p}" role="button" aria-label="Voir l’image en grand" title="Voir en grand">⤢</span>`}${App.thumb(g, l.p, nm, '', l.l)}${App.gradeBadge(l)}${l.q > 1 ? `<span class="qty">×${l.q}</span>` : ''}<b>${esc(App.baseName(nm))}</b><small class="mute">${esc(App.setOf(g, l.p, l.e))}${(() => { const r = App.rarOf(g, l.p); return r ? ' · ' + esc(r) : ''; })()}${l.l ? ' · ' + esc(l.l) : ''}${l.c && l.c !== 'NM' ? ' · ' + esc(l.c) : ''}${l.gr ? ' · ' + esc(l.gr.co + ' ' + l.gr.no) : ''}</small><span class="val">${money(u)}${l.q > 1 && u != null ? `<small>total ${money(u * l.q)}</small>` : ''}</span></button>`; };
 App.gridItem = gridItem;
 App.act.cView = el => { S.sub.cv = el.dataset.v; App.LS.set('dv_cview', S.sub.cv); App.render(); };
 App.act.cFilter = App.debounce(el => { S.sub.cq = el.value; S.sub.cn = 200; const l = $('#cList'); if (!l) return; const tmp = document.createElement('div'); tmp.innerHTML = viewCards(curGame()); l.replaceWith(tmp.querySelector('#cList')); $('[data-act=cMore]')?.remove(); const more = tmp.querySelector('[data-act=cMore]'); if (more) $('#cList').after(more); }, 200);
@@ -137,9 +137,20 @@ function lineForm(g, c, l, doc, lid){
     if (!c.s) { nl.l = f.get('l'); nl.c = f.get('c'); nl.f = f.get('f'); nl.t = Math.min(nl.q, n('t') || 0); const co = f.get('gco'); nl.gr = co ? {co, no:String(f.get('gno') || ''), v:n('gv'), ...(f.get('gbadge') ? {} : {badge:false})} : null; }
     Object.keys(nl).forEach(k => (nl[k] == null || nl[k] === '') && delete nl[k]);
     App.close();
-    if (isNew) { // fusionne avec une ligne identique existante
-      const same = App.lines(g).find(x => x.p === nl.p && x.l === nl.l && x.c === nl.c && x.f === nl.f && !x.gr && !nl.gr && (x.bd || '') === (nl.bd || ''));
+    if (isNew) { // carte déjà dans la collection : on demande s'il faut l'ajouter aux exemplaires existants ou à part
+      const have = App.lines(g).filter(x => x.p === nl.p && !x.s);
       nl.ts = Date.now();
+      let same = null;
+      if (have.length) {
+        const desc = x => [`×${x.q || 1}`, x.l, x.c, x.f && x.f !== 'Normale' ? x.f : '', x.gr ? x.gr.co + ' ' + x.gr.no : '', x.bd ? '📁 ' + ((S.prof?.binders || []).find(b => b.id === x.bd)?.name || 'classeur') : ''].filter(Boolean).join(' · ');
+        const pick = await new Promise(ok => { App.modal(`<h2>Tu as déjà cette carte</h2><p class="mute">${esc(c.n)} est déjà dans ta collection. Tu ajoutes ${nl.q} exemplaire(s) (${esc([nl.l, nl.c].filter(Boolean).join(' · '))}${nl.gr ? ' · ' + esc(nl.gr.co + ' ' + nl.gr.no) : ''}).</p>
+          <div class="list" style="margin:10px 0">${have.map((x, i) => `<button class="li" data-i="${i}" style="text-align:left"><span class="t"><b>Ajouter à cette ligne</b><small>${esc(desc(x))}</small></span><span>＋${nl.q}</span></button>`).join('')}</div>
+          <div class="row"><button class="b p" id="dupApart">Ajouter à part (nouvelle ligne)</button><button class="b" id="dupNo">Annuler</button></div>`);
+          document.querySelectorAll('#mbody [data-i]').forEach(b => b.onclick = () => { App.close(); ok(have[+b.dataset.i]); });
+          document.getElementById('dupApart').onclick = () => { App.close(); ok('apart'); };
+          document.getElementById('dupNo').onclick = () => { App.close(); ok(null); }; });
+        if (!pick) return;
+        if (pick !== 'apart') same = pick; }
       if (same) { const {lid:sl, doc:sd, g:_g, e:_e, ...rest} = same; await App.saveLine(g, c.e, sl, {...rest, q:(rest.q || 0) + nl.q, t:(rest.t || 0) + (nl.t || 0), ts:nl.ts}); }
       else await App.saveLine(g, c.e, App.rid(), nl);
       App.toast('Ajouté à ta collection');
