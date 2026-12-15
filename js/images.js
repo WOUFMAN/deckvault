@@ -109,6 +109,7 @@ let pkCache = new Map(), pkFor = null, pkUser = null;
 App.opPick = id => {
   const u = S.prof?.imgPick?.[id]; if (u) return {label:u[0], h:u[1], set:u[2] || '', jp:/japanese|chinese/i.test(u[2] || ''), user:1};
   const o = S.cat.onepiece?.opi; if (!o || o.m?.[id]) return null;
+  const of = o.off?.[id]; if (of) return {label:of.l, h:'O:' + of.p, set:'Liste officielle Bandai', jp:/japonaise/.test(of.l)}; // réimpressions trouvées sur les sites officiels
   if (pkFor !== o || pkUser !== S.prof?.imgPick) { pkCache = new Map(); pkFor = o; pkUser = S.prof?.imgPick; }
   if (pkCache.has(+id)) return pkCache.get(+id);
   // les fiches ajoutées en même temps dans une même extension « fourre-tout » viennent du même coffret :
@@ -153,7 +154,7 @@ App.opStamp = o => { const t = o?.st?.t; if (!t || LS.get('dv_opt', 0) === t) re
 App.forgetImg = (g, id) => { delete cache[key(g, id)]; saveCache(); };
 /* choix manuel de l'image parmi les variantes PriceCharting */
 const LIM = 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/';
-const pickUrl = p => String(p.h).startsWith('D:') ? p.h.slice(2) : String(p.h).startsWith('L:') ? LIM + p.h.slice(2) + '_EN.webp' : PC_IMG + p.h + '/240.jpg';
+const pickUrl = p => String(p.h).startsWith('D:') ? p.h.slice(2) : String(p.h).startsWith('O:') ? p.h.slice(2) : String(p.h).startsWith('L:') ? LIM + p.h.slice(2) + '_EN.webp' : PC_IMG + p.h + '/240.jpg';
 /* choix manuel de l'image : variantes connues de la carte + recherche libre (nom, coffret ou numéro, ex. ST01-001) */
 App.pickImg = (id, q='') => {
   const o = S.cat.onepiece?.opi || {}; const cur = S.prof?.imgPick?.[id]; const c = App.card('onepiece', id);
