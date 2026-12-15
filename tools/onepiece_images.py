@@ -105,6 +105,7 @@ def match(products, pages, prices=None):
     exp2slug = {e: c.most_common(1)[0][0] for e, c in votes.items()}
     match.votes = votes
     out, labels, realv, slugs = {}, {}, {}, {}
+    used = {}  # impressions déjà attribuées, par carte
     match.slugs = slugs
     prices = prices or {}
     for code, ours in by_code.items():
@@ -161,6 +162,20 @@ def match(products, pages, prices=None):
                 if exp in exp2slug and len(cand[0]) > 3 and cand[0][3]:
                     labels[pid] = cand[0][3]
             else:
+                # numéro de version absent ou différent (deux extensions Cardmarket fusionnées sous le même nom…) :
+                # on prend l'impression de la même extension Limitless dont le prix est le plus proche
+                alt = [x for x in pg["v"] if exp in exp2slug and x[1] == exp2slug[exp] and len(x) >= 5 and x[4] is not None and x[0] not in used.get(code, set())]
+                if alt and prices.get(pid) is not None:
+                    import math
+                    x = min(alt, key=lambda x: abs(math.log((prices[pid] + .05) / (x[4] + .05))))
+                    if abs(math.log((prices[pid] + .05) / (x[4] + .05))) < 0.5:
+                        out[pid] = "%s/%s%s" % (folder, code, "_p%d" % x[0] if x[0] else ""); slugs[pid] = x[1]
+                        if x[3]:
+                            labels[pid] = x[3]
+                        if x[2]:
+                            realv[pid] = x[2]
+                        used.setdefault(code, set()).add(x[0])
+                        continue
                 out[pid] = ""
     return out, exp2slug, labels, realv
 
