@@ -35,7 +35,10 @@ App.tourRow = tr => `<a class="li" href="#tournoi-${esc(tr.id)}" style="text-dec
 const DICE = '<svg class="ico-die" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.5" cy="8.5" r="1.4"/><circle cx="15.5" cy="15.5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="15.5" cy="8.5" r="1.4"/><circle cx="8.5" cy="15.5" r="1.4"/></svg>';
 App.DICE = DICE;
 const leaderOpts = g => g !== 'onepiece' ? '' : (App.need('onepiece'), App.leaders().map(c => { const code = App.cardCode(c); const col = S.cat.onepiece.lcol?.[code] || ''; return `<option value="${esc(App.baseName(c.n).replace(/\s*\([A-Z]{1,4}\d{0,3}-\d{2,4}\)\s*$/, ''))} (${code})">${esc(col)}</option>`; }).join(''));
-const leaderOf = (g, txt) => { if (g !== 'onepiece' || !txt) return null; const code = (String(txt).match(/\(([A-Z]{1,4}\d{0,3}-\d{2,4})\)/) || [])[1]; if (!code) return null; return App.leaders().find(c => App.cardCode(c) === code) || null; };
+const leaderOf = (g, txt) => { if (g !== 'onepiece' || !txt) return null; const code = (String(txt).match(/\(([A-Z]{1,4}\d{0,3}-\d{2,4})\)/) || [])[1]; if (!code) return null; const L = App.leaders().find(c => App.cardCode(c) === code); if (L) return L;
+  // liste des leaders indisponible (source optcgapi muette) : n'importe quelle fiche de ce numéro, la plus simple
+  const set = code.split('-')[0]; const score = c => { const en = App.expName('onepiece', c.e); return (en.startsWith(set) ? 0 : 4) + (/non-english/i.test(en) ? 2 : 0) + (/\(V\.[2-9]\)/.test(c.n) ? 1 : 0); };
+  let best = null; for (const c of (S.cat.onepiece?.list || [])) if (App.cardCode(c) === code && (!best || score(c) < score(best) || (score(c) === score(best) && c.id < best.id))) best = c; return best; };
 const myLeader = tr => { if (tr.g !== 'onepiece') return null; const d = tr.deck && S.decks[tr.deck]; const lc = d && (d.cards || []).find(c => c.z === 'leader'); if (lc) return App.card('onepiece', lc.p) || {id:lc.p, n:lc.n}; return leaderOf(tr.g, tr.lead); };
 const ldThumb = c => c ? `<span class="ldr">${App.thumb('onepiece', c.id, c.n, 'sm')}</span>` : '<span class="ldr ldr-x">?</span>';
 App.leaderOf = leaderOf;
