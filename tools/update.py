@@ -10,6 +10,7 @@ Usage:
 --src : dossier contenant des fichiers deja telecharges (tests hors ligne).
 Sortie : DIR/data/g_<jeu>.json, DIR/data/hist.json, DIR/data/meta.json
 """
+import time
 import argparse, json, os, re, sys, gzip, urllib.request, datetime
 
 BASE = "https://downloads.s3.cardmarket.com/productCatalog"
@@ -284,7 +285,12 @@ def op_traits(src):
     """Types officiels One Piece (equipages) par code de carte, depuis optcgapi.com (facultatif)."""
     out = {}
     for ep in ("allSetCards", "allSTCards", "allPromoCards"):
-        data = fetch("https://optcgapi.com/api/%s/" % ep, src)
+        data = None
+        for attempt in range(3):  # optcgapi est parfois lent ou indisponible quelques minutes
+            data = fetch("https://optcgapi.com/api/%s/" % ep, src)
+            if data or src or ep == "allPromoCards":
+                break
+            time.sleep(20)
         for c in (data if isinstance(data, list) else first_list(data or {})):
             if not isinstance(c, dict):
                 continue
@@ -346,6 +352,20 @@ def main():
             g["traits"] = op_traits(a.src)
             g["kinds"], g["lcol"], g["ocol"], g["otype"] = KINDS, LCOL, OCOL, OTYPE
             g["orar"], g["orarp"] = ORAR, ORARP
+            if not KINDS:  # optcgapi injoignable : on garde les données de la publication précédente
+                prev = None
+                base = os.environ.get("SITE_URL", "").rstrip("/")
+                if base:
+                    try:
+                        with urllib.request.urlopen(base + "/data/g_onepiece.json", timeout=120) as r:
+                            prev = json.loads(r.read().decode("utf-8"))
+                    except Exception as e:
+                        print("  ! reprise des données optcgapi : %s" % e)
+                if prev:
+                    for k in ("traits", "kinds", "lcol", "ocol", "otype", "orar", "orarp"):
+                        if not g.get(k) and prev.get(k):
+                            g[k] = prev[k]
+                    print("  onepiece: optcgapi injoignable, données précédentes reprises (%d leaders)" % sum(1 for v in g.get("kinds", {}).values() if v == "L"))
             print("  onepiece: %d types d'equipage" % len(g["traits"]))
         allprices[key] = g["prices"]
         path = os.path.join(a.out, "data", "g_%s.json" % key)
