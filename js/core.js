@@ -315,6 +315,12 @@ App.rarRank = r => { if (!r) return 0; const par = / parallèle$/.test(r); const
   for (const [k, v] of kw) if (n.includes(k)) return v; return 3; };
 /* provenance précise d'une carte (coffret, starter, lot promo…) si connue, sinon son extension */
 App.setOf = (g, id, e) => S.cat[g]?.src?.[id] || (g === 'onepiece' && App.opPick?.(id)?.label) || App.expName(g, e ?? App.card(g, id)?.e);
+/* noms français (chargés à la première recherche ; la recherche en cours est relancée quand ils arrivent) */
+App.frNames = g => { if (!['onepiece', 'pokemon'].includes(g)) return null; S.frN = S.frN || {};
+  if (S.frN[g] === undefined) { S.frN[g] = null;
+    fetch(g === 'onepiece' ? 'data/op_fr.json' : 'data/pk_fr.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).then(j => { if (!j) return; S.frN[g] = g === 'onepiece' ? (j.n || {}) : j;
+      const inp = document.activeElement; if (inp && inp.tagName === 'INPUT' && inp.value) inp.dispatchEvent(new Event('input', {bubbles:true})); }).catch(() => {}); }
+  return S.frN[g]; };
 App.search = (g, q, opt={}) => {
   const cat = S.cat[g]; if (!cat) return [];
   const words = norm(q).split(' ').filter(Boolean); if (!words.length) return [];
@@ -325,9 +331,13 @@ App.search = (g, q, opt={}) => {
   if (g === 'onepiece' && !cat._leadN) { cat._leadN = new Set(); for (const c of cat.list) { const code = App.cardCode(c); if (code && cat.kinds?.[code] === 'L') cat._leadN.add(norm(App.baseName(c.n).replace(/\s*\(.*$/, ''))); } }
   const rb = c => g === 'onepiece' && !App.cardCode(c) && /^promos$/i.test(cat.expName?.[c.e] || '') && cat._leadN.has(norm(App.baseName(c.n).replace(/\s*\(.*$/, ''))) ? ' rainbow arc en ciel leader' : '';
   const ext = c => c._x ?? (c._x = norm((cat.expName?.[c.e] || '') + ' ' + (cat.src?.[c.id] || '') + ' ' + (g === 'onepiece' && App.opPick ? (App.opPick(c.id)?.label || '') : '') + rb(c)));
-  for (const c of pool) { if (words.every(w => c.k.includes(w) || (c.nr && norm(c.nr).includes(w)) || ext(c).includes(w))) { out.push(c); if (out.length >= 2000) break; } }
+  // noms français : « Dracaufeu » trouve Charizard, et inversement le nom anglais reste cherchable
+  const FR = App.frNames(g); const frx = c => { if (!FR) return ''; if (c._fr !== undefined) return c._fr;
+    const base = App.baseName(c.n).replace(/\s*\[.*$/, '').replace(/\s*\(.*$/, '').trim();
+    const f = g === 'onepiece' ? FR[App.cardCode(c)] : (FR[base] || FR[base.split(' ')[0]]); return c._fr = f ? norm(f) : ''; };
+  for (const c of pool) { if (words.every(w => c.k.includes(w) || (c.nr && norm(c.nr).includes(w)) || ext(c).includes(w) || frx(c).includes(w))) { out.push(c); if (out.length >= 2000) break; } }
   const q0 = norm(q); const alt = c => /non-english|asia|pre-release|prerelease|release event|jumbo|chinese|japanese|korean/i.test(cat.expName?.[c.e] || '') ? 1 : 0;
-  const inName = c => words.every(w => c.k.includes(w)) ? 0 : 1;
+  const inName = c => words.every(w => c.k.includes(w) || frx(c).includes(w)) ? 0 : 1;
   out.sort((a, b) => (inName(a) - inName(b)) || (b.k.startsWith(q0) - a.k.startsWith(q0)) || (alt(a) - alt(b)) || (b.e - a.e) || (a.id - b.id));
   return out.slice(0, opt.limit || 80);
 };

@@ -233,7 +233,8 @@ App.pickPk = async (id, q) => {
   let tm; const qi = document.getElementById('ppQ'); qi.oninput = () => { clearTimeout(tm); tm = setTimeout(() => run(qi.value.trim()), 350); };
   run(q);
 };
-let pkMapP = null;
+let pkMapP = null, pkApxV = null;
+fetch('data/pk_apx.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : []).then(a => { pkApxV = new Set(a.map(String)); }).catch(() => {});
 let pkMapV = null;
 const pkMap = () => pkMapP || (pkMapP = fetch('data/pk_img.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).catch(() => null).then(m => { pkMapV = m; if (m) { const n = Object.keys(m).length; if (LS.get('dv_pkn', 0) !== n) { for (const k in cache) if (k.startsWith('pokemon') && !cache[k].u) delete cache[k]; saveCache(); LS.set('dv_pkn', n); } } if (m && document.querySelector('span.cimg[data-img^="pokemon:"]')) App.rerender(); return m; }));
 const opCards = {};
@@ -302,7 +303,7 @@ App.thumb = (g, id, name, cls='', lang='') => {
   const u0 = (((g === 'pokemon' && App.pickOf('pk' + id)) || (g === 'onepiece' && App.pickOf(String(id)))) && syncUrl(g, id)) || App.imgUrl(g, id) || syncUrl(g, id);
   if (u0) { const u = langUrl(u0, lang);
     const alt = altUrl(u); const fb = alt ? `if(!this.dataset.fb){this.dataset.fb=1;this.src='${esc(alt)}';return;}` : '';
-    const apx = g === 'onepiece' && App.opIsApprox(id) ? `<i class="apx" title="Image approchée : cette version précise n’a pas d’image connue. Ouvre la carte puis « Changer l’image » pour choisir la bonne.">≈</i>` : '';
+    const apx = (g === 'onepiece' && App.opIsApprox(id)) || (g === 'pokemon' && pkApxV?.has(String(id)) && !App.pickOf('pk' + id)) ? `<i class="apx" title="Image approchée : cette version précise n’a pas d’image connue. Ouvre la carte puis « Changer l’image » pour choisir la bonne.">≈</i>` : '';
     return apx + `<img class="cimg ${cls}" src="${esc(u)}" alt="${esc(name || '')}" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="--gc:${GAMES[g]?.c || '#888'}" onerror="${fb}this.replaceWith(Object.assign(document.createElement('span'),{className:'cimg ph ${cls}',textContent:this.alt,style:this.getAttribute('style')}))">`; }
   return `<span class="cimg ph ${cls}" data-img="${esc(g)}:${esc(id)}"${lang ? ` data-lang="${esc(lang)}"` : ''} style="--gc:${GAMES[g]?.c || '#888'}">${esc(App.baseName(name || '').slice(0, 40))}</span>`;
 };
