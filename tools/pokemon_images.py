@@ -87,6 +87,7 @@ def walk(root, asia):
                 local = fn[:-3]
                 txt = read(os.path.join(tdir, fn))
                 names = EN_RE.findall(txt) if not asia else []
+                frm = re.search(r"""name\s*:\s*\{[^{}]*?\bfr\s*:\s*["']((?:[^"'\\]|\\.)+)["']""", txt) if not asia else None
                 il = ILL_RE.search(txt)
                 ra = RAR_RE.search(txt)
                 path = "%s/%s/%s" % (serie_id, set_id, local)
@@ -95,7 +96,7 @@ def walk(root, asia):
                 dx = re.search(r"dexId\s*:\s*\[\s*(\d+)", txt)
                 out.append({"path": path, "e": scm, "sid": set_id.lower(), "sn": snames, "dex": int(dx.group(1)) if dx else None, "n": norm_name(names[0]) if names else "",
                             "atk": frozenset(norm(x) for x in names[1:]), "cm": CM_RE.findall(txt),
-                            "il": il.group(1).strip() if il else None, "num": num_key(local), "ra": ra.group(1).strip() if ra else None})
+                            "il": il.group(1).strip() if il else None, "num": num_key(local), "ra": ra.group(1).strip() if ra else None, "en": names[0] if names else None, "fr": frm.group(1) if frm else None})
     return out
 
 
@@ -223,8 +224,68 @@ def main(root, out, products=None, asia_root=None, gfile=None, dexfile=None):
                 r = cands[min(i, len(cands) - 1)]
                 mapping[str(cm)] = r["path"]
                 added += 1
+    # même carte ailleurs (idMetacard de Cardmarket : même nom, mêmes attaques) : les extensions japonaises,
+    # chinoises ou les coffrets reprennent en général l'illustration de l'extension anglaise correspondante
+    apx = set()
+    if prods:
+        price = {}
+        if gfile and os.path.exists(gfile):
+            gj = json.load(open(gfile, encoding="utf-8"))
+            ks = gj.get("priceKeys") or ["trend"]
+            ti = ks.index("trend") if "trend" in ks else 0
+            price = {k: (a[ti] if a and len(a) > ti else None) for k, a in (gj.get("prices") or {}).items()}
+        meta, by_exp = {}, {}
+        for x in prods:
+            meta.setdefault(x.get("idMetacard"), []).append(x)
+            by_exp.setdefault(x.get("idExpansion"), []).append(x)
+        pr = lambda x: price.get(str(x["idProduct"])) or 0
+        before = len(mapping)
+        for e, xs in by_exp.items():
+            miss = [x for x in xs if str(x["idProduct"]) not in mapping and x.get("idMetacard")]
+            if not miss:
+                continue
+            votes = {}
+            for mc in {x["idMetacard"] for x in miss}:
+                for y in meta.get(mc, []):
+                    if y["idExpansion"] != e and str(y["idProduct"]) in mapping:
+                        votes.setdefault(y["idExpansion"], set()).add(mc)
+            best = max(votes.items(), key=lambda kv: len(kv[1]), default=(None, set()))
+            nmc = len({x["idMetacard"] for x in miss})
+            twin = best[0] if len(best[1]) >= max(3, 0.3 * nmc) else None
+            groups = {}
+            for x in miss:
+                groups.setdefault(x["idMetacard"], []).append(x)
+            for mc, js in groups.items():
+                src = [y for y in meta.get(mc, []) if y["idExpansion"] == twin and str(y["idProduct"]) in mapping] if twin else []
+                exact = bool(src)
+                if not src:  # pas d'extension jumelle : une autre impression de la même carte (illustration approchée)
+                    src = [y for y in meta.get(mc, []) if str(y["idProduct"]) in mapping and y["idExpansion"] != e]
+                if not src:
+                    continue
+                js.sort(key=lambda x: (pr(x), x["idProduct"]))
+                src.sort(key=lambda y: (pr(y), y["idProduct"]))
+                for i, x in enumerate(js):
+                    y = src[min(i, len(src) - 1)] if exact else min(src, key=lambda y: abs(pr(y) - pr(x)))
+                    mapping[str(x["idProduct"])] = mapping[str(y["idProduct"])]
+                    if not exact or len(src) != len(js):
+                        apx.add(str(x["idProduct"]))
+        print("Images Pokémon : %d fiches de plus par la même carte dans une autre extension (%d approchées)" % (len(mapping) - before, len(apx)))
+    with open(os.path.join(os.path.dirname(out), "pk_apx.json"), "w", encoding="utf-8") as f:
+        json.dump(sorted(apx), f, separators=(",", ":"))
     with open(out, "w", encoding="utf-8") as f:
         json.dump(mapping, f, separators=(",", ":"), ensure_ascii=False)
+    # noms français -> anglais, pour chercher « Dracaufeu » et trouver Charizard
+    cnt = {}
+    for r in recs:
+        if r.get("en") and r.get("fr"):
+            d = cnt.setdefault(r["en"], {}); d[r["fr"]] = d.get(r["fr"], 0) + 1
+    fr = {}
+    for en, d in cnt.items():
+        best = max(d.items(), key=lambda kv: kv[1])[0]  # la traduction la plus courante (« Pikachu », pas « Pikachu Niv. 12 »)
+        if best != en:
+            fr[en] = best
+    with open(os.path.join(os.path.dirname(out), "pk_fr.json"), "w", encoding="utf-8") as f:
+        json.dump(fr, f, separators=(",", ":"), ensure_ascii=False)
     rar = {}
     by_path = {r["path"]: r["ra"] for r in recs + arecs if r["ra"]}
     for cm, path in mapping.items():

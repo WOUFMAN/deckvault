@@ -51,7 +51,40 @@ def set_key(txt):
     return (m.group(1) + m.group(2)) if m else None
 
 
+def names_fr(outdir):
+    """Noms français des cartes (site officiel français) : {code: nom}, relu une fois par semaine."""
+    dest = os.path.join(outdir, "op_fr.json")
+    prev = (os.environ.get("SITE_URL") or "").rstrip("/")
+    old = None
+    if prev:
+        try:
+            old = json.loads(get(prev + "/data/op_fr.json"))
+        except Exception:
+            old = None
+    if old and time.time() - old.get("t", 0) < 7 * 86400:
+        json.dump(old, open(dest, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+        return
+    names = dict((old or {}).get("n", {}))
+    try:
+        for val, txt in series("fr"):
+            try:
+                page = get(SITES["fr"] + "/cardlist/?series=" + val)
+            except Exception:
+                continue
+            for m in re.finditer(r'<dl class="modalCol" id="[^"]+">(.*?)</dl>', page, re.S):
+                code = re.search(r'<div class="infoCol">\s*<span>([^<]+)</span>', m.group(1))
+                nm = re.search(r'<div class="cardName">([^<]+)</div>', m.group(1))
+                if code and nm:
+                    names[code.group(1).strip()] = H.unescape(nm.group(1).strip())
+            time.sleep(DELAY)
+    except Exception as e:
+        print("  ! noms français : %s" % e)
+    json.dump({"t": time.time(), "n": names}, open(dest, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    print("Noms français One Piece : %d cartes" % len(names))
+
+
 def main(gfile, opfile, outdir, trfile=None):
+    names_fr(outdir)
     g = json.load(open(gfile, encoding="utf-8"))
     op = json.load(open(opfile, encoding="utf-8"))
     tracked = set()
