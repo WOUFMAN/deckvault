@@ -453,8 +453,8 @@ def main(root, out, products=None, asia_root=None, gfile=None, dexfile=None):
     for pid, lst in pinfo.items():
         mz = re.match(r"Unown \[([A-Z])\]", lst[0].get("name", ""))
         v = mapping.get(pid)
-        if mz and v and re.match(r"ex/exu/[A-Z!?]", v):
-            mapping[pid] = "ex/exu/" + mz.group(1)
+        if mz and (lst[0].get("idExpansion") == 1548 or (v and re.match(r"ex/exu/[A-Z!?]", v))):
+            mapping[pid] = "P:ex10/" + mz.group(1)  # TCGdex n'a pas ces images : celles de pokemontcg.io
             apx.discard(pid)
     # corrections vérifiées à la main (TCGdex n'a pas l'identifiant Cardmarket de ces impressions)
     for pid, v in FIX.items():

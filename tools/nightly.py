@@ -214,6 +214,8 @@ def card_url(g, pid, op, pk):
         return None
     if g == "pokemon" and pk and pk.get(pid):
         v = pk[pid]
+        if v.startswith("P:"):
+            return "https://images.pokemontcg.io/%s.png" % v[2:]
         if v.startswith("L:"):
             return "https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/" + v[2:]
         return "https://assets.tcgdex.net/%s/low.webp" % (v[1:] if v[0] == "@" else "en/" + v)
