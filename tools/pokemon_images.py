@@ -317,6 +317,31 @@ def main(root, out, products=None, asia_root=None, gfile=None, dexfile=None):
     valid = image_index({v for v in mapping.values()})
     if valid is not None and prods:
         gone = 0
+        # l'API oublie souvent des images qui existent (surtout en japonais) : on vérifie directement le fichier
+        doubt = sorted({v for v in mapping.values() if v not in valid})
+        if doubt:
+            import urllib.request, time
+            from concurrent.futures import ThreadPoolExecutor
+            t0 = time.time()
+            def head(v):
+                if time.time() - t0 > 600:
+                    return v, True  # plus le temps : on garde (l'image de secours prend le relais)
+                u = "https://assets.tcgdex.net/" + (v[1:] if v[0] == "@" else "en/" + v) + "/low.webp"
+                for _ in range(2):
+                    try:
+                        with urllib.request.urlopen(urllib.request.Request(u, method="HEAD", headers={"User-Agent": "DeckVault"}), timeout=20) as r:
+                            return v, r.status == 200
+                    except urllib.error.HTTPError as e:
+                        if e.code == 404:
+                            return v, False
+                    except Exception:
+                        pass
+                return v, True
+            with ThreadPoolExecutor(24) as ex:
+                back = [v for v, ok in ex.map(head, doubt) if ok]
+            for v in back:
+                valid.add(v)
+            print("Images Pokémon : %d images douteuses vérifiées une à une, %d existent bien" % (len(doubt), len(back)))
         okp = lambda v: v in valid
         for x in prods:
             k = str(x["idProduct"]); v = mapping.get(k)
@@ -340,6 +365,15 @@ def main(root, out, products=None, asia_root=None, gfile=None, dexfile=None):
                 alt[v] = sib[0]
     with open(os.path.join(os.path.dirname(out), "pk_alt.json"), "w", encoding="utf-8") as f:
         json.dump(alt, f, separators=(",", ":"), ensure_ascii=False)
+    # vrai numéro de la carte (quand l'image vient d'une autre extension), pour chercher « (S8b 252) »
+    num = {}
+    for cm, r in by_cm.items():
+        v = mapping.get(cm)
+        loc = r["path"].rsplit("/", 1)[-1]
+        if v and v.rsplit("/", 1)[-1] != loc:
+            num[cm] = loc
+    with open(os.path.join(os.path.dirname(out), "pk_num.json"), "w", encoding="utf-8") as f:
+        json.dump(num, f, separators=(",", ":"))
     with open(os.path.join(os.path.dirname(out), "pk_apx.json"), "w", encoding="utf-8") as f:
         json.dump(sorted(apx), f, separators=(",", ":"))
     with open(out, "w", encoding="utf-8") as f:
