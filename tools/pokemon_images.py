@@ -50,6 +50,9 @@ def num_key(local):
     return (m.group(1), int(m.group(2)), m.group(3)) if m else (local, 0, "")
 
 
+ABBR = {}  # (dossier série, dossier extension) -> sigle officiel (« OBF ») ou identifiant asiatique (« SV4a »)
+
+
 def walk(root, asia):
     """Renvoie la liste des fiches : (chemin image, extension Cardmarket, nom, attaques, ids Cardmarket, illustrateur, numéro)"""
     out = []
@@ -74,6 +77,8 @@ def walk(root, asia):
             set_id = st if asia else ms.group(1)
             ln0 = LANG_RE.search(stxt)
             snames = set(norm(x) for x in re.findall(r""":\s*["']([^"']+)["']""", ln0.group(1))) if ln0 else set()
+            ab = re.search(r"""abbreviations\s*:\s*\{[^{}]*?official\s*:\s*["']([^"']+)["']""", stxt)
+            ABBR[(serie, st)] = ab.group(1) if ab else (set_id if asia else None)
             scm = CM_RE.search(stxt)
             scm = int(scm.group(1)) if scm else None
             lang = "en"
@@ -94,10 +99,47 @@ def walk(root, asia):
                 if asia:
                     path = "@%s/%s" % (lang, path)
                 dx = re.search(r"dexId\s*:\s*\[\s*(\d+)", txt)
-                out.append({"path": path, "e": scm, "sid": set_id.lower(), "sn": snames, "dex": int(dx.group(1)) if dx else None, "n": norm_name(names[0]) if names else "",
+                out.append({"abbr": ABBR.get((serie, st)), "path": path, "e": scm, "sid": set_id.lower(), "sn": snames, "dex": int(dx.group(1)) if dx else None, "n": norm_name(names[0]) if names else "",
                             "atk": frozenset(norm(x) for x in names[1:]), "cm": CM_RE.findall(txt),
                             "il": il.group(1).strip() if il else None, "num": num_key(local), "ra": ra.group(1).strip() if ra else None, "en": names[0] if names else None, "fr": frm.group(1) if frm else None})
     return out
+
+
+def image_index(paths):
+    """Chemins (serie/set/num ou @lang/serie/set/num) dont TCGdex a vraiment l'image ; None si l'API est injoignable."""
+    import urllib.request
+    from concurrent.futures import ThreadPoolExecutor
+    sets = {}
+    for v in paths:
+        parts = v.split("/")
+        lang = parts[0][1:] if v[0] == "@" else "en"
+        base = "/".join(parts[:-1])
+        sets.setdefault((lang, parts[-2]), set()).add(base)
+
+    def one(key):
+        lang, sid = key
+        try:
+            req = urllib.request.Request("https://api.tcgdex.net/v2/%s/sets/%s" % (lang, urllib.request.quote(sid)), headers={"User-Agent": "DeckVault"})
+            with urllib.request.urlopen(req, timeout=40) as r:
+                d = json.loads(r.read().decode("utf-8"))
+            return key, {c["localId"] for c in d.get("cards", []) if c.get("image")}
+        except Exception:
+            return key, None
+    ok, fails = set(), 0
+    with ThreadPoolExecutor(8) as ex:
+        for (lang, sid), ids in ex.map(one, list(sets)):
+            if ids is None:
+                fails += 1
+                ok.update(b + "/" + "*" for b in sets[(lang, sid)])  # inconnu : on garde tel quel
+                continue
+            for b in sets[(lang, sid)]:
+                ok.update(b + "/" + i for i in ids)
+    if fails > len(sets) / 2:
+        return None
+    class V(set):
+        def __contains__(self, v):
+            return set.__contains__(self, v) or set.__contains__(self, v.rsplit("/", 1)[0] + "/*")
+    return V(ok)
 
 
 def split_cm(name):
@@ -270,6 +312,22 @@ def main(root, out, products=None, asia_root=None, gfile=None, dexfile=None):
                     if not exact or len(src) != len(js):
                         apx.add(str(x["idProduct"]))
         print("Images Pokémon : %d fiches de plus par la même carte dans une autre extension (%d approchées)" % (len(mapping) - before, len(apx)))
+    # TCGdex n'a pas l'image de toutes ses cartes : on demande à son API, extension par extension, lesquelles existent,
+    # et une fiche sans image prend celle de la même carte ailleurs (ou rien, plutôt qu'une image cassée)
+    valid = image_index({v for v in mapping.values()})
+    if valid is not None and prods:
+        gone = 0
+        okp = lambda v: v in valid
+        for x in prods:
+            k = str(x["idProduct"]); v = mapping.get(k)
+            if not v or okp(v):
+                continue
+            sib = [mapping[str(y["idProduct"])] for y in meta.get(x.get("idMetacard"), []) if mapping.get(str(y["idProduct"])) and okp(mapping[str(y["idProduct"])])]
+            if sib:
+                mapping[k] = sib[0]; apx.add(k)
+            else:
+                del mapping[k]; gone += 1
+        print("Images Pokémon : %d fiches sans image chez TCGdex retirées (les autres prennent la même carte ailleurs)" % gone)
     # TCGdex n'a pas les images de toutes les éditions asiatiques : image de secours en anglais (même carte)
     alt = {}
     if prods:
@@ -298,6 +356,13 @@ def main(root, out, products=None, asia_root=None, gfile=None, dexfile=None):
             fr[en] = best
     with open(os.path.join(os.path.dirname(out), "pk_fr.json"), "w", encoding="utf-8") as f:
         json.dump(fr, f, separators=(",", ":"), ensure_ascii=False)
+    # sigles d'extension façon Cardmarket (« Charizard ex (OBF 125) ») : idExpansion -> sigle
+    sig = {}
+    for r in recs + arecs:
+        if r["e"] and r.get("abbr"):
+            sig.setdefault(str(r["e"]), r["abbr"])
+    with open(os.path.join(os.path.dirname(out), "pk_sets.json"), "w", encoding="utf-8") as f:
+        json.dump(sig, f, separators=(",", ":"), ensure_ascii=False)
     rar = {}
     by_path = {r["path"]: r["ra"] for r in recs + arecs if r["ra"]}
     for cm, path in mapping.items():
