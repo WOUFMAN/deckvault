@@ -16,6 +16,9 @@ SITES = {"fr": "https://fr.onepiece-cardgame.com", "en": "https://en.onepiece-ca
 CODE_RE = re.compile(r"\(\s*([A-Z]{1,4}\d{0,3}-\d{2,4})\s*\)")
 SET_RE = re.compile(r"^(OP|EB|PRB|ST)(\d{2})\b")
 DELAY = 1.0
+EXTRA = {  # fiche Cardmarket -> (site, image, libellé)
+    "894431": ("fr", "/images/prize/P-104_official-shop-paris.png", "Official Shop Paris (tampon, édition française)"),
+}
 
 
 def get(url, referer=None, binary=False):
@@ -112,8 +115,6 @@ def main(gfile, opfile, outdir, trfile=None):
             continue
         need[pid] = (code, sk, "non-english" in en.lower())
     print("Listes officielles : %d fiches à chercher" % len(need))
-    if not need:
-        return
     want = {}  # site -> jeux à lire
     for code, sk, jp in need.values():
         for s in (["jp"] if jp else ["fr", "en"]):
@@ -167,6 +168,25 @@ def main(gfile, opfile, outdir, trfile=None):
             got += 1
         lab = {"fr": "édition française", "en": "édition anglaise", "jp": "édition japonaise"}[site]
         off[pid] = {"p": "data/offimg/" + fn, "l": "%s %s" % (rar, lab), "s": sk}
+    # exclusivités vues seulement sur les pages d'événement officielles (ex. cartes tamponnées de l'Official Shop Paris)
+    for pid, (site, img, lab) in EXTRA.items():
+        fn = "%s_%s" % (site, os.path.basename(img))
+        dest = os.path.join(outdir, "offimg", fn)
+        if not os.path.exists(dest):
+            data = None
+            if prev:
+                try:
+                    data = get(prev + "/data/offimg/" + fn, binary=True)
+                except Exception:
+                    data = None
+            if not data:
+                try:
+                    data = get(SITES[site] + img, referer=SITES[site] + "/events/", binary=True)
+                except Exception as e:
+                    print("  ! image %s : %s" % (fn, e)); continue
+            open(dest, "wb").write(data)
+            got += 1
+        off[pid] = {"p": "data/offimg/" + fn, "l": lab, "s": "P"}
     op["off"] = off
     json.dump(op, open(opfile, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     print("Listes officielles : %d fiches reliées (%d images copiées)" % (len(off), got))
