@@ -63,6 +63,7 @@ App.boxIsJP = id => { const cat = S.cat.onepiece; const src = cat?.src?.[id]; if
   return cat._boxjp[src] = jp >= 1 && jp >= 2 * en; };
 App.langOpts = (cur, list=App.LANGS) => list.map(x => `<option value="${x}" ${cur === x ? 'selected' : ''}>${x} · ${App.LANG_N[x] || x}</option>`).join('');
 /* langues dans lesquelles une carte existe, d'après son extension Cardmarket */
+fetch('data/pk_reg.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).then(j => { S.pkReg = j || {}; }).catch(() => {});
 App.langsFor = (g, c) => {
   // variante PriceCharting (ex. « One Piece Japanese Promo ») : ne compte que pour les extensions fourre-tout (promos, coffrets…),
   // pas pour une vraie extension européenne comme « The Best Vol2 » (PRB-02) dont l'image a pu venir de l'édition japonaise
@@ -74,6 +75,12 @@ App.langsFor = (g, c) => {
   if (/non-english|japanese|japan/i.test(n)) return g === 'onepiece' ? ['JP', 'ZH', 'TW', 'KO'] : ['JP'];
   if (g === 'onepiece' && c && catchAll && App.boxIsJP(c.id)) return ['JP', 'ZH', 'TW', 'KO']; // coffret exclusif japonais (Base Shop…)
   if (g === 'onepiece') return ['EN', 'FR'];
+  if (g === 'pokemon' && c) { // éditions asiatiques : Cardmarket ne le dit pas dans le nom (« VMAX Climax », « CS4bC: … »)
+    if (/^C[A-Z]*[\d.]+[a-z]?[A-Z]?C\s*:/.test(App.expName(g, c.e))) return ['ZH'];
+    const rg = S.pkReg?.[c.e] || (String(App.pkPath?.(c.id) || '').match(/^@([a-z-]+)\//) || [])[1];
+    const R = {ja: ['JP'], 'zh-tw': ['TW', 'ZH'], 'zh-cn': ['ZH'], ko: ['KO']};
+    if (R[rg]) return R[rg];
+  }
   if (g === 'pokemon') return ['FR', 'EN', 'DE', 'IT', 'ES', 'PT'];
   if (g === 'lorcana') return ['FR', 'EN', 'DE', 'IT', 'JP', 'ZH'];
   return App.LANGS;
