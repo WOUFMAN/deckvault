@@ -325,7 +325,7 @@ App.frNames = g => { if (!['onepiece', 'pokemon'].includes(g)) return null; S.fr
   return S.frN[g]; };
 App.search = (g, q, opt={}) => {
   const cat = S.cat[g]; if (!cat) return [];
-  const words = norm(q).replace(/[()\[\]{},;|#]+/g, ' ').split(' ').filter(Boolean); if (!words.length) return [];
+  const words = norm(String(q).replace(/\b(\d{1,3}[a-z]?)\s*\/\s*[a-z]*\d{1,3}\b/gi, ' $1 ')).replace(/[()\[\]{},;|#]+/g, ' ').split(' ').filter(Boolean); if (!words.length) return [];
   const pool = opt.sealed ? cat.sealed : opt.all ? cat.list.concat(cat.sealed) : cat.list;
   const out = [];
   // on cherche aussi dans le nom de l'extension et la provenance (coffret, promo…) : « base shop », « anniversary », « romance dawn »…
@@ -343,7 +343,7 @@ App.search = (g, q, opt={}) => {
   const need = words.filter(w => !isNum(w)), nums = words.filter(isNum);
   const numOf = c => { if (c._no) return c._no; const p = g === 'pokemon' ? (S.pkNum?.[c.id] || App.pkPath?.(c.id)) : ''; return p ? (c._no = String(p).split('/').pop().replace(/^0+/, '').toLowerCase()) : ''; };
   const numHit = c => nums.length && nums.some(w => numOf(c) === w.replace(/^0+/, '') || (c.nr && norm(c.nr).replace(/^0+/, '') === w.replace(/^0+/, '')));
-  for (const c of pool) { if (need.every(w => c.k.includes(w) || (c.nr && norm(c.nr).includes(w)) || ext(c).includes(w) || frx(c).includes(w) || sig(c) === w) && (!nums.length || need.length || numHit(c))) { out.push(c); if (out.length >= 2000) break; } }
+  for (const c of pool) { if (need.every(w => c.k.includes(w) || (c.nr && norm(c.nr).includes(w)) || ext(c).includes(w) || frx(c).includes(w) || sig(c).split(' ').includes(w)) && (!nums.length || need.length || numHit(c))) { out.push(c); if (out.length >= 2000) break; } }
   const q0 = norm(q); const alt = c => /non-english|asia|pre-release|prerelease|release event|jumbo|chinese|japanese|korean/i.test(cat.expName?.[c.e] || '') ? 1 : 0;
   const inName = c => need.every(w => c.k.includes(w) || frx(c).includes(w)) ? 0 : 1;
   out.sort((a, b) => (numHit(b) - numHit(a)) || (inName(a) - inName(b)) || (b.k.startsWith(q0) - a.k.startsWith(q0)) || (alt(a) - alt(b)) || (b.e - a.e) || (a.id - b.id));
