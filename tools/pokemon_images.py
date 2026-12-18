@@ -169,6 +169,10 @@ def dex_of(n, dex):
 
 
 
+FIX = {
+    "907945": "me/30th-c/029",  # Lugia Crystal Type, 30th Classic Collection
+}
+
 LIM = "https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/"
 
 
@@ -452,6 +456,10 @@ def main(root, out, products=None, asia_root=None, gfile=None, dexfile=None):
         if mz and v and re.match(r"ex/exu/[A-Z!?]", v):
             mapping[pid] = "ex/exu/" + mz.group(1)
             apx.discard(pid)
+    # corrections vérifiées à la main (TCGdex n'a pas l'identifiant Cardmarket de ces impressions)
+    for pid, v in FIX.items():
+        mapping[pid] = v
+        apx.discard(pid)
     # Limitless : images exactes des cartes que TCGdex n'illustre pas (Trainer Gallery, promos, japonaises…)
     try:
         lim = limitless_fill(by_cm, mapping, apx, out)
