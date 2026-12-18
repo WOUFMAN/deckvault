@@ -209,7 +209,7 @@ App.photoPick = () => new Promise(ok => { const inp = Object.assign(document.cre
     img.onerror = () => { URL.revokeObjectURL(u); App.toast('Image illisible'); ok(null); }; img.src = u; };
   inp.click(); });
 /* adresse d'image TCGdex : « serie/set/num » (anglais) ou « @ja/serie/set/num » (éditions asiatiques) */
-const pkUrl = v => v.startsWith('P:') ? 'https://images.pokemontcg.io/' + v.slice(2) + '.png' : v.startsWith('L:') ? 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/' + v.slice(2) : 'https://assets.tcgdex.net/' + (v[0] === '@' ? v.slice(1) : 'en/' + v) + '/low.webp';
+const pkUrl = v => v.startsWith('U:') ? v.slice(2) : v.startsWith('P:') ? 'https://images.pokemontcg.io/' + v.slice(2) + '.png' : v.startsWith('L:') ? 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/' + v.slice(2) : 'https://assets.tcgdex.net/' + (v[0] === '@' ? v.slice(1) : 'en/' + v) + '/low.webp';
 /* Pokémon : choisir soi-même l'image dans TCGdex (recherche par nom) */
 App.pickPk = async (id, q) => {
   const c = App.card('pokemon', id); if (!c) return;
