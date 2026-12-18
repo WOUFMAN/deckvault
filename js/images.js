@@ -209,7 +209,7 @@ App.photoPick = () => new Promise(ok => { const inp = Object.assign(document.cre
     img.onerror = () => { URL.revokeObjectURL(u); App.toast('Image illisible'); ok(null); }; img.src = u; };
   inp.click(); });
 /* adresse d'image TCGdex : « serie/set/num » (anglais) ou « @ja/serie/set/num » (éditions asiatiques) */
-const pkUrl = v => v.startsWith('L:') ? 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/' + v.slice(2) : 'https://assets.tcgdex.net/' + (v[0] === '@' ? v.slice(1) : 'en/' + v) + '/low.webp';
+const pkUrl = v => v.startsWith('P:') ? 'https://images.pokemontcg.io/' + v.slice(2) + '.png' : v.startsWith('L:') ? 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/' + v.slice(2) : 'https://assets.tcgdex.net/' + (v[0] === '@' ? v.slice(1) : 'en/' + v) + '/low.webp';
 /* Pokémon : choisir soi-même l'image dans TCGdex (recherche par nom) */
 App.pickPk = async (id, q) => {
   const c = App.card('pokemon', id); if (!c) return;
@@ -304,7 +304,7 @@ const syncUrl = (g, id) => {
 App.thumb = (g, id, name, cls='', lang='') => {
   if (S.prof?.noImg) return '';
   if (!lang && g === 'onepiece') { const c = App.card(g, id); if (c && /non-english|japanese/i.test(App.expName(g, c.e))) lang = 'JP'; } // fiche des éditions asiatiques
-  const u0 = (((g === 'pokemon' && App.pickOf('pk' + id)) || (g === 'onepiece' && App.pickOf(String(id)))) && syncUrl(g, id)) || App.imgUrl(g, id) || syncUrl(g, id);
+  const u0 = (((g === 'pokemon' && (App.pickOf('pk' + id) || pkMapV?.[id])) || (g === 'onepiece' && App.pickOf(String(id)))) && syncUrl(g, id)) || App.imgUrl(g, id) || syncUrl(g, id);
   if (u0) { const u = langUrl(u0, lang);
     const alt = altUrl(u); const fb = alt ? `if(!this.dataset.fb){this.dataset.fb=1;this.src='${esc(alt)}';return;}` : '';
     const apx = (g === 'onepiece' && App.opIsApprox(id)) || (g === 'pokemon' && pkApxV?.has(String(id)) && !App.pickOf('pk' + id)) ? `<i class="apx" title="Image approchée : cette version précise n’a pas d’image connue. Ouvre la carte puis « Changer l’image » pour choisir la bonne.">≈</i>` : '';
