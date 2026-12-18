@@ -86,27 +86,36 @@ def add(idx, by_name, ename, name, rar):
 
 def src_magic(prods):
     bulk = getj("https://api.scryfall.com/bulk-data")
-    url = next(x["download_uri"] for x in bulk["data"] if x["type"] == "default_cards")
-    tmp = "/tmp/scryfall_default.json"
-    req = urllib.request.Request(url, headers=UA)
+    d = next(x for x in bulk["data"] if x["type"] == "default_cards")
+    url = d.get("jsonl_download_uri") or d.get("download_uri")
+    tmp = "/tmp/scryfall_default"
+    req = urllib.request.Request(url, headers={**UA, "Accept": "*/*"})
     with urllib.request.urlopen(req, timeout=900) as r, open(tmp, "wb") as f:
         while True:
             b = r.read(1 << 20)
             if not b:
                 break
             f.write(b)
-    try:
-        import ijson
-    except ImportError:
-        import subprocess
-        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "ijson"], check=True, timeout=300)
-        import ijson
-    out = {}
+    import gzip
     with open(tmp, "rb") as f:
-        for c in ijson.items(f, "item"):
-            cm, r = c.get("cardmarket_id"), c.get("rarity")
-            if cm and r:
-                out[str(cm)] = nice(r)
+        gz = f.read(2) == b"\x1f\x8b"
+    out = {}
+
+    def take(c):
+        cm, r = c.get("cardmarket_id"), c.get("rarity")
+        if cm and r:
+            out[str(cm)] = nice(r)
+    with (gzip.open(tmp, "rb") if gz else open(tmp, "rb")) as f:
+        first = f.read(1)
+        f.seek(0)
+        if first == b"[":  # ancien format : un grand tableau JSON
+            for c in json.load(f):
+                take(c)
+        else:  # JSON Lines : une carte par ligne
+            for line in f:
+                line = line.strip().rstrip(b",")
+                if line and line[:1] == b"{":
+                    take(json.loads(line))
     os.remove(tmp)
     return out
 
