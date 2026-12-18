@@ -413,6 +413,21 @@ def main(root, out, products=None, asia_root=None, gfile=None, dexfile=None):
                 if r["abbr"] not in cur:
                     cur.append(r["abbr"])
     sig = {k: " ".join(v) for k, v in sig.items()}
+    # extensions asiatiques (Cardmarket ne le dit pas toujours dans le nom, ex. « VMAX Climax ») : langue de leurs cartes
+    reg = {}
+    for r in recs + arecs:
+        lg = r["path"][1:].split("/")[0] if r["path"][0] == "@" else "en"
+        for cm in r["cm"]:
+            if cm in pinfo:
+                d = reg.setdefault(str(pinfo[cm][0].get("idExpansion")), {})
+                d[lg] = d.get(lg, 0) + 1
+    region = {}
+    for e, d in reg.items():
+        best = max(d.items(), key=lambda kv: kv[1])
+        if best[0] != "en" and best[1] >= 2 * d.get("en", 0):
+            region[e] = best[0]
+    with open(os.path.join(os.path.dirname(out), "pk_reg.json"), "w", encoding="utf-8") as f:
+        json.dump(region, f, separators=(",", ":"))
     with open(os.path.join(os.path.dirname(out), "pk_sets.json"), "w", encoding="utf-8") as f:
         json.dump(sig, f, separators=(",", ":"), ensure_ascii=False)
     rar = {}
