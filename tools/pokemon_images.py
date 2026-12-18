@@ -50,6 +50,7 @@ def num_key(local):
     return (m.group(1), int(m.group(2)), m.group(3)) if m else (local, 0, "")
 
 
+SNAME = {}  # (dossier série, dossier extension) -> noms de l'extension {en, fr, ja}
 ABBR = {}  # (dossier série, dossier extension) -> sigle officiel (« OBF ») ou identifiant asiatique (« SV4a »)
 
 
@@ -79,6 +80,9 @@ def walk(root, asia):
             snames = set(norm(x) for x in re.findall(r""":\s*["']([^"']+)["']""", ln0.group(1))) if ln0 else set()
             ab = re.search(r"""abbreviations\s*:\s*\{[^{}]*?official\s*:\s*["']([^"']+)["']""", stxt)
             ABBR[(serie, st)] = ab.group(1) if ab else (set_id if asia else None)
+            nb = re.search(r"name\s*:\s*\{([^{}]*)\}", stxt)
+            nd = dict(re.findall(r"""['"]?([a-z]{2}(?:-[a-z]{2})?)['"]?\s*:\s*["']((?:[^"'\\]|\\.)+)["']""", nb.group(1))) if nb else {}
+            SNAME[(serie, st)] = {k: nd[k] for k in ("en", "fr", "ja") if nd.get(k)}
             scm = CM_RE.search(stxt)
             scm = int(scm.group(1)) if scm else None
             lang = "en"
@@ -99,7 +103,7 @@ def walk(root, asia):
                 if asia:
                     path = "@%s/%s" % (lang, path)
                 dx = re.search(r"dexId\s*:\s*\[\s*(\d+)", txt)
-                out.append({"abbr": ABBR.get((serie, st)), "path": path, "e": scm, "sid": set_id.lower(), "sn": snames, "dex": int(dx.group(1)) if dx else None, "n": norm_name(names[0]) if names else "",
+                out.append({"ss": (serie, st), "abbr": ABBR.get((serie, st)), "path": path, "e": scm, "sid": set_id.lower(), "sn": snames, "dex": int(dx.group(1)) if dx else None, "n": norm_name(names[0]) if names else "",
                             "atk": frozenset(norm(x) for x in names[1:]), "cm": CM_RE.findall(txt),
                             "il": il.group(1).strip() if il else None, "num": num_key(local), "ra": ra.group(1).strip() if ra else None, "en": names[0] if names else None, "fr": frm.group(1) if frm else None})
     return out
@@ -365,6 +369,13 @@ def main(root, out, products=None, asia_root=None, gfile=None, dexfile=None):
                 alt[v] = sib[0]
     with open(os.path.join(os.path.dirname(out), "pk_alt.json"), "w", encoding="utf-8") as f:
         json.dump(alt, f, separators=(",", ":"), ensure_ascii=False)
+    # Zarbi : toutes les lettres ont le même nom et les mêmes attaques, on se fie à la lettre du nom Cardmarket
+    for pid, lst in pinfo.items():
+        mz = re.match(r"Unown \[([A-Z])\]", lst[0].get("name", ""))
+        v = mapping.get(pid)
+        if mz and v and re.match(r"ex/exu/[A-Z!?]", v):
+            mapping[pid] = "ex/exu/" + mz.group(1)
+            apx.discard(pid)
     # vrai numéro de la carte (quand l'image vient d'une autre extension), pour chercher « (S8b 252) »
     num = {}
     for cm, r in by_cm.items():
@@ -426,6 +437,20 @@ def main(root, out, products=None, asia_root=None, gfile=None, dexfile=None):
         best = max(d.items(), key=lambda kv: kv[1])
         if best[0] != "en" and best[1] >= 2 * d.get("en", 0):
             region[e] = best[0]
+    # vrai nom de chaque extension Cardmarket (ses noms déduits des produits scellés sont parfois faux : « Coffrets… »)
+    sv = {}
+    for r in recs + arecs:
+        for cm in r["cm"]:
+            if cm in pinfo:
+                d = sv.setdefault(str(pinfo[cm][0].get("idExpansion")), {})
+                d[r["ss"]] = d.get(r["ss"], 0) + 1
+    expn = {}
+    for e, d in sv.items():
+        ss, n = max(d.items(), key=lambda kv: kv[1])
+        if n >= 3 and n >= 0.6 * sum(d.values()) and SNAME.get(ss):
+            expn[e] = SNAME[ss]
+    with open(os.path.join(os.path.dirname(out), "pk_expn.json"), "w", encoding="utf-8") as f:
+        json.dump(expn, f, separators=(",", ":"), ensure_ascii=False)
     with open(os.path.join(os.path.dirname(out), "pk_reg.json"), "w", encoding="utf-8") as f:
         json.dump(region, f, separators=(",", ":"))
     with open(os.path.join(os.path.dirname(out), "pk_sets.json"), "w", encoding="utf-8") as f:
