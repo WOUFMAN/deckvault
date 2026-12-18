@@ -173,6 +173,7 @@ FIX = {
     "907945": "ecard/ecard2/149",
     "279080": "hgss/hgss1/108",  # Aligatueur Prime (TCGdex le relie à la mauvaise fiche)
     "278992": "hgss/hgss1/20",
+    "449108": "P:smp/SM241",  # Noctali & Darkrai GX promo SM241 : illustration propre, absente de TCGdex
     "576794": "L:tpci/CEL/CEL_CC24_R_EN_SM.png",  # M-Rayquaza EX, Célébrations Collection Classique  # Lugia Crystal Type (30th Classic Collection = illustration d’Aquapolis)
 }
 
