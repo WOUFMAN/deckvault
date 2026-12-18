@@ -340,6 +340,10 @@ App.frNames = g => { if (!['onepiece', 'pokemon'].includes(g)) return null; S.fr
   if (g === 'pokemon' && S.pkSets === undefined) { S.pkSets = null; fetch('data/pk_sets.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).then(j => { S.pkSets = j; }).catch(() => {});
     fetch('data/pk_num.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).then(j => { S.pkNum = j || {}; }).catch(() => {}); App.pkLoad?.(); }
   return S.frN[g]; };
+/* nom français d'une carte (normalisé), pour filtrer la collection avec « Sylveroy » ou « Dracaufeu » */
+App.frOf = (g, c) => { const FR = App.frNames(g); if (!FR || !c) return '';
+  const base = App.baseName(c.n).replace(/\s*\[.*$/, '').replace(/\s*\(.*$/, '').trim();
+  const f = g === 'onepiece' ? FR[App.cardCode(c)] : (FR[base] || FR[base.split(' ')[0]]); return f ? norm(f) : ''; };
 App.search = (g, q, opt={}) => {
   const cat = S.cat[g]; if (!cat) return [];
   const words = norm(String(q).replace(/\b(\d{1,3}[a-z]?)\s*\/\s*[a-z]*\d{1,3}\b/gi, ' $1 ')).replace(/[()\[\]{},;|#]+/g, ' ').split(' ').filter(Boolean).map(w => w.replace(/^v\.?(\d{1,2})$/, 'v.$1')); if (!words.length) return []; // « V3 » trouve « (V.3) »

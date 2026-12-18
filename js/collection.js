@@ -30,7 +30,8 @@ App.act.cTab = el => { S.sub.ct = el.dataset.t; S.sub.cn = 200; S.sub.bid = null
 function viewCards(g){
   const sealed = S.sub.ct === 'sealed';
   let L = App.lines(g).filter(l => !!l.s === sealed);
-  const q = norm(S.sub.cq); if (q) L = L.filter(l => norm((App.card(g, l.p)?.n || l.n) + ' ' + App.expName(g, l.e)).includes(q));
+  const q = norm(S.sub.cq); if (q) { const ws = q.split(' ').filter(Boolean); // noms anglais ou français, extension, chaque mot compte
+    L = L.filter(l => { const c = App.card(g, l.p); const t = norm((c?.n || l.n) + ' ' + App.expName(g, l.e)) + ' ' + App.frOf(g, c); return ws.every(w => t.includes(w)); }); }
   if (S.sub.cb) L = L.filter(l => (l.bd || '') === S.sub.cb);
   if (S.sub.cl) L = L.filter(l => l.l === S.sub.cl);
   const arch = l => { if (l.g === 'onepiece' && App.opCrew) { const c = App.card(l.g, l.p); const k = c && App.opCrew(c); return k ? String(k.i).padStart(4, '0') + ' ' + (k.label || '') : '~'; } return '~' + norm(App.baseName(l.n || '')); };
