@@ -320,7 +320,8 @@ App.frNames = g => { if (!['onepiece', 'pokemon'].includes(g)) return null; S.fr
   if (S.frN[g] === undefined) { S.frN[g] = null;
     fetch(g === 'onepiece' ? 'data/op_fr.json' : 'data/pk_fr.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).then(j => { if (!j) return; S.frN[g] = g === 'onepiece' ? (j.n || {}) : j;
       const inp = document.activeElement; if (inp && inp.tagName === 'INPUT' && inp.value) inp.dispatchEvent(new Event('input', {bubbles:true})); }).catch(() => {}); }
-  if (g === 'pokemon' && S.pkSets === undefined) { S.pkSets = null; fetch('data/pk_sets.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).then(j => { S.pkSets = j; }).catch(() => {}); }
+  if (g === 'pokemon' && S.pkSets === undefined) { S.pkSets = null; fetch('data/pk_sets.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).then(j => { S.pkSets = j; }).catch(() => {});
+    fetch('data/pk_num.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).then(j => { S.pkNum = j || {}; }).catch(() => {}); App.pkLoad?.(); }
   return S.frN[g]; };
 App.search = (g, q, opt={}) => {
   const cat = S.cat[g]; if (!cat) return [];
@@ -340,7 +341,7 @@ App.search = (g, q, opt={}) => {
   const sig = c => g === 'pokemon' && S.pkSets ? norm(S.pkSets[c.e] || '') : '';
   const isNum = w => /^\d{1,3}[a-z]?$/.test(w) && words.length > 1;
   const need = words.filter(w => !isNum(w)), nums = words.filter(isNum);
-  const numOf = c => { if (c._no !== undefined) return c._no; const p = g === 'pokemon' ? App.pkPath?.(c.id) : ''; return c._no = p ? String(p).split('/').pop().replace(/^0+/, '').toLowerCase() : ''; };
+  const numOf = c => { if (c._no) return c._no; const p = g === 'pokemon' ? (S.pkNum?.[c.id] || App.pkPath?.(c.id)) : ''; return p ? (c._no = String(p).split('/').pop().replace(/^0+/, '').toLowerCase()) : ''; };
   const numHit = c => nums.length && nums.some(w => numOf(c) === w.replace(/^0+/, '') || (c.nr && norm(c.nr).replace(/^0+/, '') === w.replace(/^0+/, '')));
   for (const c of pool) { if (need.every(w => c.k.includes(w) || (c.nr && norm(c.nr).includes(w)) || ext(c).includes(w) || frx(c).includes(w) || sig(c) === w) && (!nums.length || need.length || numHit(c))) { out.push(c); if (out.length >= 2000) break; } }
   const q0 = norm(q); const alt = c => /non-english|asia|pre-release|prerelease|release event|jumbo|chinese|japanese|korean/i.test(cat.expName?.[c.e] || '') ? 1 : 0;
