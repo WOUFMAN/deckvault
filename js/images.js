@@ -209,7 +209,7 @@ App.photoPick = () => new Promise(ok => { const inp = Object.assign(document.cre
     img.onerror = () => { URL.revokeObjectURL(u); App.toast('Image illisible'); ok(null); }; img.src = u; };
   inp.click(); });
 /* adresse d'image TCGdex : « serie/set/num » (anglais) ou « @ja/serie/set/num » (éditions asiatiques) */
-const pkUrl = v => 'https://assets.tcgdex.net/' + (v[0] === '@' ? v.slice(1) : 'en/' + v) + '/low.webp';
+const pkUrl = v => v.startsWith('L:') ? 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/' + v.slice(2) : 'https://assets.tcgdex.net/' + (v[0] === '@' ? v.slice(1) : 'en/' + v) + '/low.webp';
 /* Pokémon : choisir soi-même l'image dans TCGdex (recherche par nom) */
 App.pickPk = async (id, q) => {
   const c = App.card('pokemon', id); if (!c) return;
@@ -291,8 +291,8 @@ App.resolveImg = (g, id) => {
 /* une impression peut n'exister qu'en japonais (ou qu'en anglais) chez Limitless : on essaie l'autre langue */
 let pkAltV = null; fetch('data/pk_alt.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).then(j => { pkAltV = j; }).catch(() => {});
 const pkAlt = u => { const m = /^https:\/\/assets\.tcgdex\.net\/(?!en\/)(.+)\/low\.webp$/.exec(u); const a = m && pkAltV?.['@' + m[1]]; return a ? 'https://assets.tcgdex.net/en/' + a + '/low.webp' : ''; };
-const altUrl = u => pkAlt(u) || /\/one-piece\/.*_EN\.webp$/.test(u) ? u.replace(/_EN\.webp$/, '_JP.webp') : /\/one-piece\/.*_JP\.webp$/.test(u) ? u.replace(/_JP\.webp$/, '_EN.webp') : '';
-const langUrl = (u, lang) => lang === 'JP' && /\/one-piece\/.*_EN\.webp$/.test(u) ? u.replace(/_EN\.webp$/, '_JP.webp') : u;
+const altUrl = u => /\/tpci\/.*_R_FR_SM\.png$/.test(u) ? u.replace(/_R_FR_SM\.png$/, '_R_EN_SM.png') : pkAlt(u) || /\/one-piece\/.*_EN\.webp$/.test(u) ? u.replace(/_EN\.webp$/, '_JP.webp') : /\/one-piece\/.*_JP\.webp$/.test(u) ? u.replace(/_JP\.webp$/, '_EN.webp') : '';
+const langUrl = (u, lang) => lang === 'FR' && /\/tpci\/.*_R_EN_SM\.png$/.test(u) ? u.replace(/_R_EN_SM\.png$/, '_R_FR_SM.png') : lang === 'JP' && /\/one-piece\/.*_EN\.webp$/.test(u) ? u.replace(/_EN\.webp$/, '_JP.webp') : u;
 /* adresse connue tout de suite (sans attendre) : évite l'affichage provisoire */
 const syncUrl = (g, id) => {
   if (g === 'onepiece') { const p = App.opPick?.(id); if (p) return pickUrl(p); const m = S.cat.onepiece?.opi?.m?.[id] || App.opApprox?.(id); return m ? 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/' + m + '_EN.webp' : null; }
