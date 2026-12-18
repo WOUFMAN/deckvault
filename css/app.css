@@ -272,3 +272,4 @@ button.chip{cursor:pointer;min-height:30px;padding:4px 10px;border:1px solid var
 .rtag svg{width:14px;height:14px}
 .rnote{display:block;color:var(--mute);font-size:13px;line-height:1.35}
 @media(max-width:520px){.round{gap:8px;padding:10px}.round .rn{flex-basis:16px;font-size:17px}.round .ldr,.round .ldr .cimg{width:28px!important}.round .ldr-x{height:39px}.round .t b{font-size:15px}}
+button.chip.on.off{background:rgb(220 60 70/.14);color:var(--loss,#d23);border-color:rgb(220 60 70/.5);text-decoration:line-through}button.chip.on.off .mute{color:inherit}
