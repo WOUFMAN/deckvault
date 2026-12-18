@@ -3,7 +3,7 @@
 const {$, $$, esc, t, money, GAMES, sum, today, norm} = App; const S = App.S;
 const FMTS = {4:[2, 2], 9:[3, 3], 12:[4, 3], 16:[4, 4], 18:[3, 3]}; // 18 = 9 cases recto + 9 verso (pages « side-loading » comptées par face)
 const SORTS_G = {onepiece:{leader:'Par leader (chaque leader suivi des cartes de ses couleurs)', ocolor:'Par couleur One Piece (rouge, vert, bleu…)', otype:'Par type (leaders, personnages, événements, lieux)', crew:'Par équipage (affinités entre personnages)', artist:'Par illustrateur'}, pokemon:{dex:'Par numéro de Pokédex', ptype:'Par type de Pokémon', artist:'Par illustrateur'}};
-const SORTS = {set:'Par extension et numéro', master:'Master set (cases vides pour les manquantes)', value:'Par valeur (les plus chères au centre du classeur)', name:'Par nom / personnage', rarity:'Par rareté puis numéro', date:'Par date d’ajout', color:'Par couleur dominante (dégradé arc-en-ciel)'};
+const SORTS = {set:'Par extension et numéro', master:'Master set (cases vides pour les manquantes)', value:'Par valeur', name:'Par nom / personnage', rarity:'Par rareté puis numéro', date:'Par date d’ajout', color:'Par couleur dominante (dégradé arc-en-ciel)'};
 const SOURCES = {binder:'Les cartes déjà dans ce classeur', unsorted:'Mes cartes pas encore rangées', game:'Toute ma collection de ce jeu', set:'Une extension précise'};
 const numKey = c => { const s = (c && (c.nr || (c.n.match(/\(([A-Z]{0,5}\d{0,3}[a-z]?-?\d+[a-z]?)\)/) || [])[1])) || ''; const m = s.match(/(\d+)\D*$/); return [s.replace(/\d+\D*$/, ''), m ? +m[1] : 1e6]; };
 const cmpNum = (a, b) => { const x = numKey(a), y = numKey(b); return x[0].localeCompare(y[0]) || x[1] - y[1] || (a.id - b.id); };
@@ -127,7 +127,8 @@ const planItems = (g, b0, set) => {
   else if (b.sort === 'rarity') seq = [{xs:units.sort((a, b2) => App.rarRank(App.rarOf(g, b2.c.id)) - App.rarRank(App.rarOf(g, a.c.id)) || cmpNum(a.c, b2.c))}];
   else if (b.sort === 'name') seq = [{xs:units.sort((a, b2) => App.baseName(a.c.n).localeCompare(App.baseName(b2.c.n)) || cmpNum(a.c, b2.c))}];
   else if (b.sort === 'date') seq = [{xs:units.sort((a, b2) => (a.l.d || '').localeCompare(b2.l.d || ''))}];
-  else seq = [{xs:units.sort((a, b2) => b2.u - a.u), center:true}];
+  else { const vp = b.valPos || 'mid'; // les plus chères au début, au milieu ou à la fin du classeur
+    seq = [{xs:units.sort((a, b2) => vp === 'end' ? a.u - b2.u : b2.u - a.u), center:vp === 'mid'}]; }
   if ((b.rarEnd || []).length) { const want = new Set(b.rarEnd); const apart = []; // raretés mises à part (ex. toutes les SEC à la fin)
     seq = seq.map(s2 => ({...s2, xs:s2.xs.filter(x => { if (x.miss || !want.has(App.rarOf(g, x.c.id))) return true; apart.push(x); return false; })})).filter(s2 => s2.xs.length);
     const by = {}; apart.forEach(x => (by[App.rarOf(g, x.c.id)] = by[App.rarOf(g, x.c.id)] || []).push(x));
@@ -227,6 +228,7 @@ function planner(g, id){
    <label>Cartes à ranger${sel('src', SOURCES, b.src || 'binder')}</label>
    ${b.src === 'set' || b.sort === 'master' && b.src === 'set' ? `<label>Extension${sel('bset', Object.fromEntries(cat.expOrder.map(e => [e, App.expName(g, e)])), set)}</label>` : ''}
    <label class="full">Rangement${sel('sort', {...SORTS, ...(SORTS_G[g] || {})}, b.sort || 'set')}</label>
+   ${b.sort === 'value' ? `<label>Les plus chères${sel('valPos', {start:'Au début du classeur', mid:'Au milieu du classeur', end:'À la fin du classeur'}, b.valPos || 'mid')}</label>` : ''}
    ${b.sort !== 'master' ? `<label>Puis par${sel('sort2', {'':'—', ...Object.fromEntries(Object.entries({...SORTS, ...(SORTS_G[g] || {})}).filter(([k]) => !['master', b.sort].includes(k)).map(([k, v]) => [k, v.replace(/\s*\(.*\)$/, '')]))}, b.sort2 || '')}</label>
    ${b.sort2 ? `<label>Puis par${sel('sort3', {'':'—', ...Object.fromEntries(Object.entries({...SORTS, ...(SORTS_G[g] || {})}).filter(([k]) => !['master', b.sort, b.sort2].includes(k)).map(([k, v]) => [k, v.replace(/\s*\(.*\)$/, '')]))}, b.sort3 || '')}</label>` : ''}
    ${b.sort2 && b.sort3 ? `<label>Puis par${sel('sort4', {'':'—', ...Object.fromEntries(Object.entries({...SORTS, ...(SORTS_G[g] || {})}).filter(([k]) => !['master', b.sort, b.sort2, b.sort3].includes(k)).map(([k, v]) => [k, v.replace(/\s*\(.*\)$/, '')]))}, b.sort4 || '')}</label>` : ''}` : ''}
@@ -471,7 +473,7 @@ function pocketModal(g, f, sl, q=''){
 const tips = (b, used, cap) => {
   const tp = [];
   tp.push(`Le plan utilise ${used} face(s) sur ${cap} disponibles${cap > used ? `, il te reste ${cap - used} face(s) pour les prochaines sorties` : ''}.`);
-  if (b.sort === 'value') tp.push('Les cartes les plus chères sont placées au milieu du classeur et au centre des pages, là où elles subissent le moins de frottements et de chocs.');
+  if (b.sort === 'value') tp.push((b.valPos || 'mid') === 'mid' ? 'Les cartes les plus chères sont placées au milieu du classeur et au centre des pages, là où elles subissent le moins de frottements et de chocs.' : b.valPos === 'start' ? 'Les cartes les plus chères ouvrent le classeur, puis la valeur diminue page après page.' : 'La valeur augmente page après page : les cartes les plus chères ferment le classeur.');
   if (b.sort === 'color') tp.push('Les couleurs sont calculées chaque nuit à partir de l’illustration des cartes de ta collection : une carte ajoutée aujourd’hui sera classée demain.');
   if (b.sort === 'artist') tp.push('Chaque illustrateur commence sur une nouvelle page (si l’option est cochée). Les cartes dont l’illustrateur n’est pas encore connu sont regroupées à la fin.');
   if (b.sort === 'crew') tp.push('Chaque équipage commence sur une nouvelle page, et les équipages alliés se suivent (Chapeau de paille, Supernovas, Roux, Barbe Blanche, Révolutionnaires…), pour feuilleter le classeur comme l’histoire.');
@@ -486,7 +488,7 @@ App.act.bSet = async el => {
   if (k === 'bset') { S.sub.bset = el.value; return App.render(); }
   let v = el.type === 'checkbox' ? el.checked : el.value;
   if (k === 'fmt' || k === 'sheets') v = Math.max(1, +v || 1); if (k === 'ds') v = v === '1';
-  if (['sort', 'src', 'fmt', 'newPage', 'dupApart'].includes(k) && isCustom(b)) {
+  if (['sort', 'valPos', 'src', 'fmt', 'newPage', 'dupApart'].includes(k) && isCustom(b)) {
     if (!await App.confirm('Changer ce réglage refait le rangement automatique : ta disposition personnalisée sera effacée.', 'Changer')) return App.render();
     b.custom = false; b.pk = null; if (b.sort === 'manual') b.sort = 'set'; }
   b[k] = v; if (k === 'sort2' && !v) { b.sort3 = ''; b.sort4 = ''; } if (k === 'sort3' && !v) b.sort4 = ''; if (k === 'sort' && [b.sort2, b.sort3, b.sort4].includes(v)) { b.sort2 = ''; b.sort3 = ''; b.sort4 = ''; }
