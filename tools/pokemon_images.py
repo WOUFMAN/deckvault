@@ -62,7 +62,7 @@ def walk(root, asia):
         m = ID_RE.search(read(sdir + ".ts"))
         if not m:
             continue
-        serie_id = m.group(1)
+        serie_id = serie if asia else m.group(1)  # en asie, « id: » est aussi la clé de la langue indonésienne
         for st in sorted(os.listdir(sdir)):
             tdir = os.path.join(sdir, st)
             if not os.path.isdir(tdir):
@@ -71,7 +71,7 @@ def walk(root, asia):
             ms = ID_RE.search(stxt)
             if not ms:
                 continue
-            set_id = ms.group(1)
+            set_id = st if asia else ms.group(1)
             ln0 = LANG_RE.search(stxt)
             snames = set(norm(x) for x in re.findall(r""":\s*["']([^"']+)["']""", ln0.group(1))) if ln0 else set()
             scm = CM_RE.search(stxt)
@@ -270,6 +270,18 @@ def main(root, out, products=None, asia_root=None, gfile=None, dexfile=None):
                     if not exact or len(src) != len(js):
                         apx.add(str(x["idProduct"]))
         print("Images Pokémon : %d fiches de plus par la même carte dans une autre extension (%d approchées)" % (len(mapping) - before, len(apx)))
+    # TCGdex n'a pas les images de toutes les éditions asiatiques : image de secours en anglais (même carte)
+    alt = {}
+    if prods:
+        for x in prods:
+            v = mapping.get(str(x["idProduct"]))
+            if not v or v[0] != "@" or v in alt:
+                continue
+            sib = [mapping[str(y["idProduct"])] for y in meta.get(x.get("idMetacard"), []) if mapping.get(str(y["idProduct"]), "@")[0] != "@"]
+            if sib:
+                alt[v] = sib[0]
+    with open(os.path.join(os.path.dirname(out), "pk_alt.json"), "w", encoding="utf-8") as f:
+        json.dump(alt, f, separators=(",", ":"), ensure_ascii=False)
     with open(os.path.join(os.path.dirname(out), "pk_apx.json"), "w", encoding="utf-8") as f:
         json.dump(sorted(apx), f, separators=(",", ":"))
     with open(out, "w", encoding="utf-8") as f:
