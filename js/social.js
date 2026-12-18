@@ -69,7 +69,22 @@ async function addFriend(id, ps){ if (id === S.me) return App.toast('C’est toi
   await App.saveProf({friends:[...fr, id], declined:(S.prof.declined || []).filter(x => x !== id)});
   App.toast(back ? (ps || 'Ami') + ' est maintenant ton ami !' : 'Demande envoyée à ' + (ps || 'ce joueur') + ' : il doit l’accepter'); App.rerender(); App.notifs && App.notifs(); }
 App.act.frDecline = async el => { const id = el.dataset.id; await App.saveProf({declined:[...new Set([...(S.prof.declined || []), id])]}); App.toast('Demande refusée'); App.close(); App.rerender(); App.notifs && App.notifs(); };
-App.act.frRemove = async el => { if (!await App.confirm('Retirer cet ami (ou annuler la demande) ?', 'Retirer')) return; await App.saveProf({friends:(S.prof.friends || []).filter(x => x !== el.dataset.id)}); App.rerender(); };
+App.act.frRemove = async el => { if (!await App.confirm('Retirer cet ami (ou annuler la demande) ?', 'Retirer')) return; const id = el.dataset.id;
+  const patch = {friends:(S.prof.friends || []).filter(x => x !== id)};
+  if (id === App.FOUNDER) patch.noFounder = true; // on ne le remet pas automatiquement
+  if (S.me === App.FOUNDER) patch.declined = [...new Set([...(S.prof.declined || []), id])];
+  await App.saveProf(patch); App.rerender(); };
+/* le fondateur est ami avec tout le monde : chaque compte l'ajoute, et son appli accepte toutes les demandes */
+App.FOUNDER = '00796969-a602-4ee4-9cb1-f0fcf5ea33fd';
+App.founderSync = async () => {
+  if (Store.local || !S.me || !S.prof?.pseudo) return false;
+  const fr = S.prof.friends || [];
+  if (S.me !== App.FOUNDER) { if (!fr.includes(App.FOUNDER) && !S.prof.noFounder) await App.saveProf({friends:[...fr, App.FOUNDER]}); return true; }
+  await App.loadFans(true); const dec = S.prof.declined || [];
+  const add = [...S.fans.keys()].filter(id => !fr.includes(id) && !dec.includes(id));
+  if (add.length) { await App.saveProf({friends:[...fr, ...add]}); App.rerender?.(); }
+  return true; };
+(() => { let n = 0; const tick = async () => { let ok = false; try { ok = await App.founderSync(); } catch {} if (!ok && ++n < 20) setTimeout(tick, 3000); }; setTimeout(tick, 3000); })();
 App.act.addFriendCode = async el => { const u = await byCode(el.dataset.code); if (u) await addFriend(u.id, u.pseudo); App.close(); App.notifs(); };
 async function fillFriends(){ const el = $('#frL'); if (!el) return; await App.loadFans(true); const ids = S.prof?.friends || [];
   const reqs = App.requests();
