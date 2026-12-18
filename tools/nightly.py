@@ -213,7 +213,10 @@ def card_url(g, pid, op, pk):
             return "https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/%s_EN.webp" % path
         return None
     if g == "pokemon" and pk and pk.get(pid):
-        return "https://assets.tcgdex.net/en/%s/low.webp" % pk[pid]
+        v = pk[pid]
+        if v.startswith("L:"):
+            return "https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/" + v[2:]
+        return "https://assets.tcgdex.net/%s/low.webp" % (v[1:] if v[0] == "@" else "en/" + v)
     if g == "magic":
         try:
             d = http("https://api.scryfall.com/cards/cardmarket/" + pid, headers={"User-Agent": "DeckVault/1.0"})

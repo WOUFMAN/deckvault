@@ -168,6 +168,82 @@ def dex_of(n, dex):
     return None
 
 
+
+LIM = "https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/"
+
+
+def lim_path(r):
+    ab = (r.get("abbr") or "").split(":")[0]
+    num = r["path"].rsplit("/", 1)[-1]
+    if not ab or not re.fullmatch(r"[A-Za-z0-9]+", ab):
+        return None
+    if r["path"][0] == "@":
+        if not r["path"].startswith("@ja/") or not num.isdigit():
+            return None
+        return "tpc/%s/%s_%s_R_JP_SM.png" % (ab, ab, num.zfill(3))
+    m = re.fullmatch(r"([A-Za-z]+)(\d+)", num)
+    if num.isdigit():
+        n = num.zfill(3)
+    elif m and m.group(1).upper() in ("TG", "GG", "RC", "SV"):
+        n = m.group(1).upper() + str(int(m.group(2)))
+    else:
+        return None
+    return "tpci/%s/%s_%s_R_EN_SM.png" % (ab.upper(), ab.upper(), n)
+
+
+def limitless_fill(by_cm, mapping, apx, out):
+    """Pour chaque fiche sans image exacte, essaie l'image Limitless de la même impression (vérifiée une fois, mémorisée)."""
+    import urllib.request, time
+    from concurrent.futures import ThreadPoolExecutor
+    prev = {}
+    site = (os.environ.get("SITE_URL") or "").rstrip("/")
+    if site:
+        try:
+            with urllib.request.urlopen(site + "/data/pk_lim.json", timeout=60) as rr:
+                prev = json.loads(rr.read().decode("utf-8"))
+        except Exception:
+            prev = {}
+    want = {}
+    for cm, r in by_cm.items():
+        k = str(cm)
+        if k in mapping and k not in apx:
+            continue
+        lp = lim_path(r)
+        if lp:
+            want[k] = lp
+    print('Limitless: %d candidates, apx %d, by_cm %d, mapping %d' % (len(want), len(apx), len(by_cm), len(mapping)))
+    todo = sorted({lp for lp in want.values() if lp not in prev})
+    t0 = time.time()
+
+    def head(lp):
+        if time.time() - t0 > 300:
+            return lp, None
+        for _ in range(2):
+            try:
+                req = urllib.request.Request(LIM + lp, method="HEAD", headers={"User-Agent": "DeckVault"})
+                with urllib.request.urlopen(req, timeout=20) as rr:
+                    return lp, rr.status == 200
+            except urllib.error.HTTPError as e:
+                if e.code in (403, 404):
+                    return lp, False
+            except Exception:
+                pass
+        return lp, None
+    with ThreadPoolExecutor(32) as ex:
+        for lp, ok in ex.map(head, todo):
+            if ok is not None:
+                prev[lp] = 1 if ok else 0
+    n = 0
+    for k, lp in want.items():
+        if prev.get(lp) == 1:
+            mapping[k] = "L:" + lp
+            apx.discard(k)
+            n += 1
+    with open(os.path.join(os.path.dirname(out), "pk_lim.json"), "w", encoding="utf-8") as f:
+        json.dump(prev, f, separators=(",", ":"))
+    return n
+
+
 def main(root, out, products=None, asia_root=None, gfile=None, dexfile=None):
     recs = walk(root, False)
     arecs = walk(asia_root, True)
@@ -376,6 +452,12 @@ def main(root, out, products=None, asia_root=None, gfile=None, dexfile=None):
         if mz and v and re.match(r"ex/exu/[A-Z!?]", v):
             mapping[pid] = "ex/exu/" + mz.group(1)
             apx.discard(pid)
+    # Limitless : images exactes des cartes que TCGdex n'illustre pas (Trainer Gallery, promos, japonaises…)
+    try:
+        lim = limitless_fill(by_cm, mapping, apx, out)
+        print("Images Pokémon : %d images exactes ajoutées depuis Limitless" % lim)
+    except Exception as ex:
+        print("! Limitless :", ex)
     # vrai numéro de la carte (quand l'image vient d'une autre extension), pour chercher « (S8b 252) »
     num = {}
     for cm, r in by_cm.items():
