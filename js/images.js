@@ -234,6 +234,7 @@ App.pickPk = async (id, q) => {
   run(q);
 };
 let pkMapP = null, pkApxV = null;
+App.pkPath = id => pkMapV?.[id] || '';
 fetch('data/pk_apx.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : []).then(a => { pkApxV = new Set(a.map(String)); }).catch(() => {});
 let pkMapV = null;
 const pkMap = () => pkMapP || (pkMapP = fetch('data/pk_img.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).catch(() => null).then(m => { pkMapV = m; if (m) { const n = Object.keys(m).length; if (LS.get('dv_pkn', 0) !== n) { for (const k in cache) if (k.startsWith('pokemon') && !cache[k].u) delete cache[k]; saveCache(); LS.set('dv_pkn', n); } } if (m && document.querySelector('span.cimg[data-img^="pokemon:"]')) App.rerender(); return m; }));
