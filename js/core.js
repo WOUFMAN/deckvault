@@ -296,7 +296,10 @@ App.loadCat = g => {
 };
 App.progress = (g, n) => { const el = document.getElementById('prog-' + g); if (el) el.textContent = n == null ? '' : '(' + (n / 1e6).toFixed(1) + ' Mo)'; };
 App.card = (g, id) => S.cat[g]?.byId.get(+id) || null;
-App.expName = (g, e) => S.cat[g]?.expName[e] || ('Extension n°' + e);
+App.expName = (g, e) => { const n = S.cat[g]?.expName[e]; if (g === 'pokemon' && S.pkExpN) { const x = S.pkExpN[e];
+    if (x) { const generic = !n || /^Coffrets et produits|^Extension n°/.test(n); if (x.fr || x.en) return x.fr || x.en; if (generic && x.ja) return x.ja; } }
+  return n || ('Extension n°' + e); };
+fetch('data/pk_expn.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).then(j => { S.pkExpN = j || {}; App.render?.(); }).catch(() => {});
 /* One Piece : code d'une carte, leaders et cartes sans limite d'exemplaires */
 App.cardCode = c => ((c && c.n || '').match(/\(\s*([A-Z]{1,4}\d{0,3}-\d{2,4})\s*\)/) || [])[1] || '';
 App.opKind = c => { const k = S.cat.onepiece?.kinds?.[App.cardCode(c)]; return k || (c && /^l(eader)?$/i.test(c.ra || '') ? 'L' : ''); };
