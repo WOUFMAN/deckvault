@@ -391,10 +391,28 @@ def main(root, out, products=None, asia_root=None, gfile=None, dexfile=None):
     with open(os.path.join(os.path.dirname(out), "pk_fr.json"), "w", encoding="utf-8") as f:
         json.dump(fr, f, separators=(",", ":"), ensure_ascii=False)
     # sigles d'extension façon Cardmarket (« Charizard ex (OBF 125) ») : idExpansion -> sigle
-    sig = {}
+    sig, votes = {}, {}
+    for r in recs + arecs:  # extension sans numéro Cardmarket : celle de ses cartes (au moins 3)
+        if r.get("abbr"):
+            for cm in r["cm"]:
+                if cm in pinfo:
+                    k = (r["abbr"], pinfo[cm][0].get("idExpansion"))
+                    votes[k] = votes.get(k, 0) + 1
+    byab = {}
+    for (a, e), n in votes.items():
+        if n >= 3:
+            byab.setdefault(a, set()).add(e)
     for r in recs + arecs:
-        if r["e"] and r.get("abbr"):
-            sig.setdefault(str(r["e"]), r["abbr"])
+        if not r.get("abbr"):
+            continue
+        es = {r["e"]} if r["e"] else set()
+        es |= byab.get(r["abbr"], set())
+        for e in es:
+            if e:
+                cur = sig.setdefault(str(e), [])
+                if r["abbr"] not in cur:
+                    cur.append(r["abbr"])
+    sig = {k: " ".join(v) for k, v in sig.items()}
     with open(os.path.join(os.path.dirname(out), "pk_sets.json"), "w", encoding="utf-8") as f:
         json.dump(sig, f, separators=(",", ":"), ensure_ascii=False)
     rar = {}
