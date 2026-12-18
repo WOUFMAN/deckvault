@@ -344,6 +344,14 @@ def main():
                            check=True, timeout=900)
     except Exception as e:
         print("! listes officielles One Piece :", e)
+    # raretés des autres jeux (Magic, Yu-Gi-Oh!, Lorcana, Star Wars Unlimited, Riftbound), relues chaque semaine
+    try:
+        subprocess.run([sys.executable, os.path.join(ROOT, "tools", "rarities.py"), os.path.join(site, "data")], check=True, timeout=2400)
+    except Exception as e:
+        print("! raretés :", e)
+        for g in ("magic", "yugioh", "lorcana", "swu", "riftbound"):
+            if not os.path.exists(os.path.join(site, "data", "rar_%s.json" % g)):
+                fetch_previous(site, "rar_%s.json" % g)
     try:
         card_hues(site, tr)
     except Exception as e:
