@@ -310,7 +310,9 @@ App.artistOf = (g, id) => S.cat[g]?.art?.[id] || (g === 'pokemon' ? S.pkArt?.[id
 App.loadHue = () => { if (S.hue || App._hueP) return; App._hueP = fetch('data/hue.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => { S.hue = j; App.render(); }); };
 App.loadArt = g => { if (g !== 'pokemon' || S.pkArt || App._pkArtP) return; App._pkArtP = fetch('data/pk_art.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => { S.pkArt = j; App.render(); }); };
 /* rareté : One Piece (optcgapi, par impression) et Pokémon (TCGdex) */
-App.loadRar = g => { if (g !== 'pokemon' || S.pkRar || App._pkRarP) return; App._pkRarP = fetch('data/pk_rar.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => { S.pkRar = j; App.render(); }); };
+App.loadRar = g => { if (g !== 'pokemon' && g !== 'onepiece') { S.rarG = S.rarG || {}; if (S.rarG[g] === undefined) { S.rarG[g] = null;
+    fetch('data/rar_' + g + '.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).catch(() => null).then(j => { S.rarG[g] = (j && j.r) || {}; App.render(); }); } return; }
+  if (g !== 'pokemon' || S.pkRar || App._pkRarP) return; App._pkRarP = fetch('data/pk_rar.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => { S.pkRar = j; App.render(); }); };
 const OP_RN = {'SP CARD':'SP', 'SPECIAL':'SP', 'PROMO':'P', 'TREASURE RARE':'TR', 'SECRET RARE':'SEC', 'SUPER RARE':'SR', 'RARE':'R', 'UNCOMMON':'UC', 'COMMON':'C', 'LEADER':'L'};
 App.rarOf = (g, id) => { const cat = S.cat[g]; if (!cat) return '';
   if (g === 'pokemon') { App.loadRar(g); const r = S.pkRar?.[id]; return r && r !== 'None' ? r : ''; }
@@ -319,7 +321,7 @@ App.rarOf = (g, id) => { const cat = S.cat[g]; if (!cat) return '';
     const base = fix(cat.orar?.[code]); const path = cat.opi?.m?.[id]; const img = path ? path.split('/').pop().toUpperCase() : '';
     const pr = img && cat.orarp?.[img] ? fix(cat.orarp[img]) : '';
     return pr || base; }
-  return App.card(g, id)?.ra || ''; };
+  App.loadRar(g); return S.rarG?.[g]?.[id] || App.card(g, id)?.ra || ''; };
 const RAR_ORD = {C:1, UC:2, R:3, P:3.5, PR:3.5, 'DON!!':0.5, L:4, SR:5, SEC:7, SP:8, TR:9};
 App.rarRank = r => { if (!r) return 0; const par = / parallèle$/.test(r); const b = r.replace(/ parallèle$/, '');
   if (RAR_ORD[b] != null) return RAR_ORD[b] + (par ? .5 : 0);

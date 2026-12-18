@@ -75,6 +75,7 @@ function genericSeq(g, b, units){
   return [...m.values()].sort((a, c) => cmpv(a.gk, c.gk)).map(gr => ({label:gr.label, xs:gr.xs.sort((x, y) => cmpv(x._k, y._k) || cmpNum(x.c, y.c))}));
 }
 /* « à côté du classeur » : cartes qui ne rentrent pas dans une case */
+const rarOut = (g, b, id) => !!(b.rarEx || []).length && b.rarEx.includes(App.rarOf(g, id) || '?');
 const isSide = (b, l) => (b.side || []).includes(l.doc + '|' + l.lid) || (b.gradedSide && !!l.gr && !(b.unside || []).includes(l.doc + '|' + l.lid));
 const sideLines = (g, b, set) => { const bs = S.prof?.binders || []; let L = App.lines(g).filter(l => !l.s);
   if (b.src === 'binder' || b.sort === 'manual') L = L.filter(l => l.bd === b.id);
@@ -90,6 +91,7 @@ const planItems = (g, b0, set) => {
   else if (b.src === 'set') L = L.filter(l => String(l.e) === String(set));
   if (b.ex && b.ex.length) { const ex = new Set(b.ex); L = L.filter(l => !ex.has(l.doc + '|' + l.lid)); } // cartes retirées à la main
   L = L.filter(l => !isSide(b, l)); // cartes posées à côté du classeur (toploaders, gradées…)
+  L = L.filter(l => !rarOut(g, b, l.p)); // raretés retirées du classeur (ex. C, UC)
   const units = []; const dups = [];
   const seenC = new Set(); // « doublons à la fin » : le premier exemplaire de chaque carte reste à sa place
   for (const l of L) { const c = App.card(g, l.p) || {id:l.p, n:l.n, e:l.e, nr:''}; const u = App.unit(g, l) || 0;
@@ -100,7 +102,7 @@ const planItems = (g, b0, set) => {
   else if (b.sort === 'master') {
     const exps = b.src === 'set' ? [String(set)] : [...new Set(units.map(x => String(x.c.e)))].sort((a, b2) => a - b2);
     for (const e of exps) { const own = {}; units.filter(x => String(x.c.e) === e).forEach(x => (own[x.c.id] = own[x.c.id] || []).push(x));
-      const grp = []; (cat.expCards[e] || []).slice().sort(cmpNum).forEach(c => { const o = own[c.id]; if (o && o.length) { grp.push(o.shift()); } else grp.push({c, miss:true, u:App.basePrice(g, c.id) || 0}); });
+      const grp = []; (cat.expCards[e] || []).filter(c => !rarOut(g, b, c.id)).slice().sort(cmpNum).forEach(c => { const o = own[c.id]; if (o && o.length) { grp.push(o.shift()); } else grp.push({c, miss:true, u:App.basePrice(g, c.id) || 0}); });
       Object.values(own).forEach(rest => rest.forEach(x => dups.push(x)));
       seq.push({label:App.expName(g, e), xs:grp}); }
   } else if (b.sort === 'set') seq = bySet(units).map(s => ({label:App.expName(g, s.e), xs:s.xs}));
@@ -145,7 +147,7 @@ const autoPk = (g, b, set) => { const pk = {};
     const e = list.find(y => y[0] === x.l.doc && y[1] === x.l.lid); if (e) e[2]++; else list.push([x.l.doc, x.l.lid, 1]); }));
   return pk; };
 /* disposition enregistrée + cartes arrivées depuis (ajoutées à la suite, dans l'ordre du rangement choisi) */
-const fullPk = (g, b, set) => { const pk = {}; Object.entries(b.pk || {}).forEach(([k, es]) => { const ok = es.filter(e => { const l = lineOf(e[0], e[1]); return l && !isSide(b, l); }); if (ok.length) pk[k] = ok.map(e => [...e]); });
+const fullPk = (g, b, set) => { const pk = {}; Object.entries(b.pk || {}).forEach(([k, es]) => { const ok = es.filter(e => { const l = lineOf(e[0], e[1]); return l && !isSide(b, l) && !rarOut(g, b, l.p); }); if (ok.length) pk[k] = ok.map(e => [...e]); });
   const have = pkCount(pk); const P = b.fmt || 9; let f = lastFace(pk) + 1, j = 0;
   const src = {...b, sort:b.sort === 'manual' ? 'set' : b.sort, src:b.sort === 'manual' ? 'binder' : b.src};
   planItems(g, src, set).forEach(grp => grp.xs.forEach(x => { if (!x.l || x.miss) return; const k0 = x.l.doc + '|' + x.l.lid; if ((have[k0] || 0) > 0) { have[k0]--; return; }
@@ -230,6 +232,7 @@ function planner(g, id){
    ${b.sort2 && b.sort3 ? `<label>Puis par${sel('sort4', {'':'—', ...Object.fromEntries(Object.entries({...SORTS, ...(SORTS_G[g] || {})}).filter(([k]) => !['master', b.sort, b.sort2, b.sort3].includes(k)).map(([k, v]) => [k, v.replace(/\s*\(.*\)$/, '')]))}, b.sort4 || '')}</label>` : ''}` : ''}
    ${`<label class="row" style="font-weight:600"><input type="checkbox" data-chg="bSet" data-k="newPage" ${b.newPage !== false ? 'checked' : ''} style="width:22px;min-height:22px"> Nouvelle page à chaque groupe (extension, équipage, type…)</label>
    <label class="row" style="font-weight:600"><input type="checkbox" data-chg="bSet" data-k="dupApart" ${b.dupApart ? 'checked' : ''} style="width:22px;min-height:22px"> Doublons à la fin (un exemplaire reste à sa place)</label>
+   ${rarExPick(g, b, set)}
    ${rarPick(g, b, set)}
    <label class="row" style="font-weight:600"><input type="checkbox" data-chg="bSet" data-k="gradedSide" ${b.gradedSide ? 'checked' : ''} style="width:22px;min-height:22px"> Cartes gradées à côté du classeur</label>`}
   </div>
@@ -240,6 +243,14 @@ function planner(g, id){
   ${shelf(g, b, set, imgOn, edit)}
   <div class="pages">${faces.map((f, i) => `<section class="face"><h4><span>${faceName(b, i)}</span>${edit ? `<span class="pgmv"><button class="lnk" data-act="bPgMv" data-f="${i}" data-d="-1" ${i ? '' : 'disabled'} title="Reculer la page">◀</button><select data-chg="bPgTo" data-f="${i}" title="Déplacer la page">${faces.map((_, k) => `<option value="${k}" ${k === i ? 'selected' : ''}>${k === i ? 'Déplacer…' : '→ ' + faceName(b, k)}</option>`).join('')}</select><button class="lnk" data-act="bPgMv" data-f="${i}" data-d="1" ${i < faces.length - 1 ? '' : 'disabled'} title="Avancer la page">▶</button></span>` : `<span class="mute">${esc(f.label || '')}</span>`}</h4><div class="pkg" style="--c:${cols}">${Array.from({length:b.fmt || 9}, (_, j) => edit ? mpk(f.slots[j], j, i) : man && f.slots[j] && f.slots[j].q > 1 ? pocket(f.slots[j], j, i).replace('</small>', `</small><em class="pkq">×${f.slots[j].q}</em>`) : pocket(f.slots[j], j, i)).join('')}</div></section>`).join('') || '<div class="empty">Aucune carte à ranger avec ces réglages.</div>'}</div>`;
 }
+/* raretés à ne pas mettre dans le classeur (ex. toutes les C, UC, R pour un classeur de cartes rares) */
+const rarExPick = (g, b, set) => { const seen = new Map(); planItems(g, {...b, rarEx:[], rarEnd:[]}, set).forEach(s2 => s2.xs.forEach(x => { if (x.miss) return; const r = App.rarOf(g, x.c.id) || '?'; seen.set(r, (seen.get(r) || 0) + 1); }));
+  (b.rarEx || []).forEach(r => { if (!seen.has(r)) seen.set(r, 0); });
+  if (!seen.size || (seen.size === 1 && seen.has('?'))) return '';
+  const on = new Set(b.rarEx || []);
+  return `<div class="full"><b style="font-size:14px">Retirer des raretés du classeur</b> <small class="mute">(touche pour retirer, ex. C, UC)</small><div class="row" style="flex-wrap:wrap;gap:6px;margin-top:6px">${[...seen].sort((a, c) => App.rarRank(a[0] === '?' ? '' : a[0]) - App.rarRank(c[0] === '?' ? '' : c[0])).map(([r, n]) => `<button class="chip${on.has(r) ? ' on off' : ''}" data-act="bRarEx" data-r="${esc(r)}">${on.has(r) ? '✕ ' : ''}${esc(r === '?' ? 'Rareté inconnue' : r)} <span class="mute">${n}</span></button>`).join('')}</div></div>`; };
+App.act.bRarEx = async el => { const b0 = curB(); if (!b0) return; const r = el.dataset.r; const set = new Set(b0.rarEx || []); set.has(r) ? set.delete(r) : set.add(r);
+  const bs = (S.prof?.binders || []).map(x => x.id !== b0.id ? x : {...x, rarEx:[...set]}); await App.saveProf({binders:bs}); App.render(); };
 /* choix des raretés à regrouper à la fin du classeur */
 const rarPick = (g, b, set) => { const seen = new Map(); planItems(g, {...b, rarEnd:[]}, set).forEach(s2 => s2.xs.forEach(x => { if (x.miss) return; const r = App.rarOf(g, x.c.id); if (r) seen.set(r, (seen.get(r) || 0) + 1); }));
   (b.rarEnd || []).forEach(r => { if (!seen.has(r)) seen.set(r, 0); });
