@@ -173,9 +173,23 @@ FIX = {
     "907945": "ecard/ecard2/149",
     "279080": "hgss/hgss1/108",  # Aligatueur Prime (TCGdex le relie à la mauvaise fiche)
     "278992": "hgss/hgss1/20",
-    "449108": "P:smp/SM241",  # Noctali & Darkrai GX promo SM241 : illustration propre, absente de TCGdex
+    "449108": "P:smp/SM241",
+    "276824": "ex/ex11/61",  # Métamorph (Salamèche), EX Espèces Delta
+    "276801": "ex/ex11/38",  # Métamorph (M. Mime), EX Espèces Delta
+    "554338": "U:https://images.scrydex.com/pokemon/vs1_ja-18/medium",  # Whitney's Furret, Pokémon Card VS
+    "884460": "U:https://www.serebii.net/card/gemvol.5/7.jpg",
+    "884461": "U:https://www.serebii.net/card/gemvol.5/7.jpg",
+    "884462": "U:https://www.serebii.net/card/gemvol.5/7.jpg",
+    "884463": "U:https://www.serebii.net/card/gemvol.5/7.jpg",
+    "884464": "U:https://www.serebii.net/card/gemvol.5/7.jpg",
+    "884465": "U:https://www.serebii.net/card/gemvol.5/7.jpg",
+    "884466": "U:https://www.serebii.net/card/gemvol.5/7.jpg",
+  # Noctali & Darkrai GX promo SM241 : illustration propre, absente de TCGdex
     "576794": "L:tpci/CEL/CEL_CC24_R_EN_SM.png",  # M-Rayquaza EX, Célébrations Collection Classique  # Lugia Crystal Type (30th Classic Collection = illustration d’Aquapolis)
 }
+
+# images justes pour la carte mais pas pour cette version précise
+FIX_APX = {str(i) for i in range(884460, 884466)}
 
 LIM = "https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/"
 
@@ -464,6 +478,7 @@ def main(root, out, products=None, asia_root=None, gfile=None, dexfile=None):
     for pid, v in FIX.items():
         mapping[pid] = v
         apx.discard(pid)
+    apx.update(FIX_APX)
     # Limitless : images exactes des cartes que TCGdex n'illustre pas (Trainer Gallery, promos, japonaises…)
     try:
         lim = limitless_fill(by_cm, mapping, apx, out)
