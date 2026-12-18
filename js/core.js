@@ -342,7 +342,7 @@ App.frNames = g => { if (!['onepiece', 'pokemon'].includes(g)) return null; S.fr
   return S.frN[g]; };
 App.search = (g, q, opt={}) => {
   const cat = S.cat[g]; if (!cat) return [];
-  const words = norm(String(q).replace(/\b(\d{1,3}[a-z]?)\s*\/\s*[a-z]*\d{1,3}\b/gi, ' $1 ')).replace(/[()\[\]{},;|#]+/g, ' ').split(' ').filter(Boolean); if (!words.length) return [];
+  const words = norm(String(q).replace(/\b(\d{1,3}[a-z]?)\s*\/\s*[a-z]*\d{1,3}\b/gi, ' $1 ')).replace(/[()\[\]{},;|#]+/g, ' ').split(' ').filter(Boolean).map(w => w.replace(/^v\.?(\d{1,2})$/, 'v.$1')); if (!words.length) return []; // « V3 » trouve « (V.3) »
   const pool = opt.sealed ? cat.sealed : opt.all ? cat.list.concat(cat.sealed) : cat.list;
   const out = [];
   // on cherche aussi dans le nom de l'extension et la provenance (coffret, promo…) : « base shop », « anniversary », « romance dawn »…
