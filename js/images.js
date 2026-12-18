@@ -287,7 +287,9 @@ App.resolveImg = (g, id) => {
 /* vignette : <img> si connue, sinon carte stylisée remplacée dès que l'image est trouvée */
 /* version japonaise de l'image One Piece pour les cartes en japonais (repli sur l'anglaise si absente) */
 /* une impression peut n'exister qu'en japonais (ou qu'en anglais) chez Limitless : on essaie l'autre langue */
-const altUrl = u => /\/one-piece\/.*_EN\.webp$/.test(u) ? u.replace(/_EN\.webp$/, '_JP.webp') : /\/one-piece\/.*_JP\.webp$/.test(u) ? u.replace(/_JP\.webp$/, '_EN.webp') : '';
+let pkAltV = null; fetch('data/pk_alt.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).then(j => { pkAltV = j; }).catch(() => {});
+const pkAlt = u => { const m = /^https:\/\/assets\.tcgdex\.net\/(?!en\/)(.+)\/low\.webp$/.exec(u); const a = m && pkAltV?.['@' + m[1]]; return a ? 'https://assets.tcgdex.net/en/' + a + '/low.webp' : ''; };
+const altUrl = u => pkAlt(u) || /\/one-piece\/.*_EN\.webp$/.test(u) ? u.replace(/_EN\.webp$/, '_JP.webp') : /\/one-piece\/.*_JP\.webp$/.test(u) ? u.replace(/_JP\.webp$/, '_EN.webp') : '';
 const langUrl = (u, lang) => lang === 'JP' && /\/one-piece\/.*_EN\.webp$/.test(u) ? u.replace(/_EN\.webp$/, '_JP.webp') : u;
 /* adresse connue tout de suite (sans attendre) : évite l'affichage provisoire */
 const syncUrl = (g, id) => {
