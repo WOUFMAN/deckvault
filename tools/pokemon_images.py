@@ -170,7 +170,10 @@ def dex_of(n, dex):
 
 
 FIX = {
-    "907945": "ecard/ecard2/149",  # Lugia Crystal Type (30th Classic Collection = illustration d’Aquapolis)
+    "907945": "ecard/ecard2/149",
+    "279080": "hgss/hgss1/108",  # Aligatueur Prime (TCGdex le relie à la mauvaise fiche)
+    "278992": "hgss/hgss1/20",
+    "576794": "L:tpci/CEL/CEL_CC24_R_EN_SM.png",  # M-Rayquaza EX, Célébrations Collection Classique  # Lugia Crystal Type (30th Classic Collection = illustration d’Aquapolis)
 }
 
 LIM = "https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/"
@@ -188,7 +191,7 @@ def lim_path(r):
     m = re.fullmatch(r"([A-Za-z]+)(\d+)", num)
     if num.isdigit():
         n = num.zfill(3)
-    elif m and m.group(1).upper() in ("TG", "GG", "RC", "SV"):
+    elif m and m.group(1).upper() in ("TG", "GG", "RC", "SV", "CC"):
         n = m.group(1).upper() + str(int(m.group(2)))
     else:
         return None
