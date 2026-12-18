@@ -170,7 +170,7 @@ def dex_of(n, dex):
 
 
 FIX = {
-    "907945": "me/30th-c/029",  # Lugia Crystal Type, 30th Classic Collection
+    "907945": "ecard/ecard2/149",  # Lugia Crystal Type (30th Classic Collection = illustration d’Aquapolis)
 }
 
 LIM = "https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/"
