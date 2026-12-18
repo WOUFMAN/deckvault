@@ -102,7 +102,13 @@ const opMap = () => S.cat.onepiece?.opi ? Promise.resolve(S.cat.onepiece.opi) : 
 /* One Piece : variantes PriceCharting (promos, coffrets… absents de Limitless) */
 const PC_IMG = 'https://storage.googleapis.com/images.pricecharting.com/';
 const PC_STD = /^(|alternate art|manga( art)?|parallel)$/i;
-App.opVariants = id => { const c = App.card('onepiece', id); const code = c && (opCode(c.n) || '#' + c.n.replace(/\s*\(V\.\s*\d+\)/, '').trim().toLowerCase()); const o = S.cat.onepiece?.opi;
+/* leaders Luffy « arc-en-ciel » (6 couleurs, sans numéro chez Cardmarket) : on ne propose que ceux-là */
+const TCGP = n => 'O:https://tcgplayer-cdn.tcgplayer.com/product/' + n + '_in_1000x1000.jpg';
+const RAINBOW = [['Sealed Battle 2023 Vol.1 – Leader Pack', 518691], ['Sealed Battle 2023 Vol.1 – Live Action', 518692], ['Sealed Battle 2024 Vol.2', 552137], ['4th Anniversary Leader Card', 712746]]
+  .map(([label, n]) => ({label, set:'One Piece Promo', h:TCGP(n), jp:false}));
+const RB_FIX = {746238:0, 746239:1, 780210:2, 923977:3}; // reconnus d'après leur date d'arrivée sur Cardmarket
+const isRainbow = c => !!c && !opCode(c.n) && /^Monkey\.D\.Luffy\b/.test(c.n) && /^promos$/i.test(App.expName('onepiece', c.e));
+App.opVariants = id => { const c = App.card('onepiece', id); if (isRainbow(c)) return RAINBOW.slice(); const code = c && (opCode(c.n) || '#' + c.n.replace(/\s*\(V\.\s*\d+\)/, '').trim().toLowerCase()); const o = S.cat.onepiece?.opi;
   return code && o && o.pc && o.pc[code] ? o.pc[code].filter(v => /^One Piece/i.test(v[1] || '')).map(([label, set, h]) => ({label, set, h, jp:/japanese|chinese/i.test(set)})) : []; };
 /* choix de l'image PriceCharting d'une fiche sans image exacte (avec cache) */
 let pkCache = new Map(), pkFor = null, pkUser = null;
@@ -128,6 +134,8 @@ App.savePick = async (k, v) => { const ip = {...(S.prof?.imgPick || {})}, it = {
   await App.saveProf({imgPick:ip, imgPickT:it}); };
 App.opPick = id => {
   const u = App.pickOf(id); if (u) return {label:u[0], h:u[1], set:u[2] || '', jp:/japanese|chinese/i.test(u[2] || ''), user:1};
+  if (RB_FIX[id] != null) return RAINBOW[RB_FIX[id]];
+  if (isRainbow(App.card('onepiece', id))) return {...RAINBOW[0], apx:1}; // version inconnue : image approchée, à choisir
   const o = S.cat.onepiece?.opi; if (!o || o.m?.[id]) return null;
   const of = o.off?.[id]; if (of) return {label:of.l, h:'O:' + of.p, set:'Liste officielle Bandai', jp:/japonaise/.test(of.l)}; // réimpressions trouvées sur les sites officiels
   if (pkFor !== o || pkUser !== S.prof?.imgPick) { pkCache = new Map(); pkFor = o; pkUser = S.prof?.imgPick; }
@@ -168,7 +176,7 @@ let apxFor = null, apxMap = null;
 App.opApprox = id => { const c = App.card('onepiece', id); const code = c && opCode(c.n); const o = S.cat.onepiece?.opi; if (!code || !o?.m) return null;
   if (apxFor !== o) { apxFor = o; apxMap = {}; for (const [pid, p] of Object.entries(o.m)) { if (!p) continue; const k = (p.split('/')[1] || '').replace(/_p\d+$/, ''); if (!apxMap[k] || !/_p\d+$/.test(p)) apxMap[k] = p.replace(/_p\d+$/, ''); } }
   return apxMap[code] || (/^(OP|ST|EB|PRB)\d+$/.test(code.split('-')[0]) ? code.split('-')[0] + '/' + code : null); };
-App.opIsApprox = id => { const o = S.cat.onepiece?.opi; return !!(o && !o.m?.[id] && !App.opPick(id) && App.opApprox(id)); };
+App.opIsApprox = id => { const o = S.cat.onepiece?.opi; if (!o || o.m?.[id]) return false; const p = App.opPick(id); return !!(p ? p.apx : App.opApprox(id)); };
 /* nouvelle correspondance publiée cette nuit : on oublie les images One Piece mémorisées */
 App.opStamp = o => { const t = o?.st?.t; if (!t || LS.get('dv_opt', 0) === t) return; Object.keys(cache).forEach(k => { if (k.startsWith('onepiece:')) delete cache[k]; }); saveCache(); LS.set('dv_opt', t); };
 App.forgetImg = (g, id) => { delete cache[key(g, id)]; saveCache(); };
