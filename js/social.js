@@ -136,7 +136,11 @@ async function drawPlayer(){
     el.innerHTML = `<div class="card" style="text-align:center"><div style="display:flex;justify-content:center">${avatar(u, u.id)}</div><h2 style="margin-top:8px">${esc(u.pseudo)}</h2><p class="mute">Son profil, sa collection et ses decks sont visibles une fois que vous êtes amis.</p>${sent ? '<p><b>Demande envoyée</b>, en attente de sa réponse.</p>' : `<button class="b p" data-act="addFriendCode" data-code="${esc(u.code)}">${asked ? 'Accepter sa demande' : 'Demander en ami'}</button>`}</div>`; return; }
   const d = me ? {prof:S.prof, tours:Object.values(S.tours), lines:App.lines(), wish:Object.values(S.wish), decks:Object.values(S.decks)} : await App.friendData(u.id, true);
   const pv = u.privacy || {}; const gs = [...new Set((d.lines || []).map(l => l.g))]; for (const g of gs) await App.loadCat(g).catch(() => {});
-  const val = sum((d.lines || []).map(l => (App.unit(l.g, l) || 0) * (l.q || 0)));
+  const lv = l => l.s ? 0 : (App.unit(l.g, l) || 0) * (l.q || 0);
+  const byG = {}; (d.lines || []).forEach(l => { byG[l.g] = (byG[l.g] || 0) + lv(l); });
+  if (S.sub.fg && !byG[S.sub.fg] && byG[S.sub.fg] !== 0) S.sub.fg = '';
+  const val = S.sub.fg ? byG[S.sub.fg] : sum(Object.values(byG)); // valeur d'un seul jeu quand on en choisit un
+  const gChips = Object.keys(byG).length > 1 ? `<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button class="chip ${!S.sub.fg ? 'on' : ''}" data-act="fgSet" data-g="">Tous</button>${Object.entries(byG).sort((a, b) => b[1] - a[1]).map(([g, v]) => `<button class="chip ${S.sub.fg === g ? 'on' : ''}" data-act="fgSet" data-g="${g}">${esc(GAMES[g]?.name || g)} · ${money(v, {round:true})}</button>`).join('')}</div>` : '';
   const st = App.tourStats(d.tours || [], {});
   const isFriend = App.isFriend(u.id);
   // correspondances
@@ -155,7 +159,7 @@ async function drawPlayer(){
     body = `<div class="filters" style="margin-top:4px"><div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="search" id="fcQ" placeholder="Filtrer sa collection" value="${esc(S.sub.fq || '')}"></div>
     <label>Jeu<select id="fcG"><option value="">Tous</option>${gl.map(g => `<option value="${g}" ${S.sub.fg === g ? 'selected' : ''}>${esc(GAMES[g]?.name || g)}</option>`).join('')}</select></label>
     <label>Trier<select id="fcS">${[['val','Valeur'],['name','Nom'],['date','Ajout récent'],['set','Extension']].map(([k, l]) => `<option value="${k}" ${(S.sub.fs || 'val') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    <div class="seg" style="align-self:end"><button class="${S.sub.cv !== 'list' ? 'on' : ''}" data-act="fcView" data-v="grid">Grille</button><button class="${S.sub.cv === 'list' ? 'on' : ''}" data-act="fcView" data-v="list">Liste</button></div></div><div id="fcL"></div>`;
+    <div class="seg" style="align-self:end"><button class="${S.sub.cv !== 'list' ? 'on' : ''}" data-act="fcView" data-v="grid">Grille</button><button class="${S.sub.cv === 'list' ? 'on' : ''}" data-act="fcView" data-v="list">Liste</button></div></div><div id="fcT" class="mute" style="margin:4px 0 8px"></div><div id="fcL"></div>`;
     }
   if (tab === 'wish') body = `<div class="list">${theirWish.map(w => { const c = App.card(w.g, w.p); return `<button class="li" data-act="cardInfo" data-g="${w.g}" data-p="${w.p}">${App.gdot(w.g)}<span class="t"><b>${w.q > 1 ? w.q + '× ' : ''}${esc(c?.n || w.n)}</b><small>${esc(c ? App.expName(w.g, c.e) : '')}</small></span><span class="v">${money(App.basePrice(w.g, w.p))}</span></button>`; }).join('') || '<div class="empty">Wishlist vide.</div>'}</div>`;
   if (tab === 'trade') body = lineL(theirTrade);
@@ -163,7 +167,8 @@ async function drawPlayer(){
     body = `<div class="list">${S._fbin.binders.map((b, i) => `<button class="li" data-act="fbOpen" data-i="${i}">${App.gdot(b.g)}<span class="t"><b>${esc(b.name || 'Classeur')}</b><small>${esc(GAMES[b.g]?.name || '')} · ${b.fmt || 9} cases par page · ${b.sheets || 20} feuilles</small></span><span class="mute">Voir →</span></button>`).join('') || '<div class="empty">Aucun classeur.</div>'}</div>`; }
   if (tab === 'decks') body = `<div class="list">${(d.decks || []).map(dk => `<div class="li">${App.gdot(dk.g)}<span class="t"><b>${esc(dk.name)}</b><small>${esc(GAMES[dk.g]?.name || '')} · ${esc(dk.fmt || '')} · ${sum((dk.cards || []).map(c => c.q))} cartes</small></span><button class="b s p" data-act="viewDeck" data-uid="${esc(u.id)}" data-id="${esc(dk.id)}">Voir</button><button class="b s" data-act="copyDeck" data-uid="${esc(u.id)}" data-id="${esc(dk.id)}">Copier</button></div>`).join('') || '<div class="empty">Aucun deck.</div>'}</div>`;
   el.innerHTML = `<div class="hero" style="margin-top:0;border-radius:var(--r);margin-left:0;margin-right:0"><div class="row">${avatar(u, u.id)}<div><h1 style="margin:0">${esc(u.pseudo)}</h1><small>${(u.games || []).map(g => GAMES[g]?.name).filter(Boolean).join(' · ')}</small></div></div>
-  <div class="row" style="margin-top:12px;gap:18px">${pv.showValue === false && !me ? '' : `<div><div class="big" style="font-size:30px">${money(val, {round:true})}</div><small>collection</small></div>`}<div><div class="big" style="font-size:30px">${st.m ? st.wr + ' %' : '–'}</div><small>${st.m} matchs</small></div><div><div class="big" style="font-size:30px">${st.tours}</div><small>tournois · ${st.firsts} gagnés</small></div></div></div>
+  <div class="row" style="margin-top:12px;gap:18px">${pv.showValue === false && !me ? '' : `<div><div class="big" style="font-size:30px">${money(val, {round:true})}</div><small>collection${S.sub.fg ? ' · ' + esc(GAMES[S.sub.fg]?.name || S.sub.fg) : ''}</small></div>`}<div><div class="big" style="font-size:30px">${st.m ? st.wr + ' %' : '–'}</div><small>${st.m} matchs</small></div><div><div class="big" style="font-size:30px">${st.tours}</div><small>tournois · ${st.firsts} gagnés</small></div></div></div>
+  ${pv.showValue === false && !me ? '' : gChips}
   ${me ? '' : `<div class="row" style="margin:12px 0">${isFriend ? '' : `<button class="b p" data-act="addFriendCode" data-code="${esc(u.code)}">Ajouter en ami</button>`}<button class="b p" data-act="newTrade" data-uid="${esc(u.id)}">${t('Proposer un échange')}</button></div>
   <div class="g2"><div class="card"><h3>Il a ce que tu cherches (${forMe.length})</h3>${forMe.slice(0, 8).map(l => `<div class="row sp"><span>${esc(App.card(l.g, l.p)?.n || l.n)}</span><b>${money(App.unit(l.g, l))}</b></div>`).join('') || '<small class="mute">Aucune carte de ta wishlist dans sa liste d’échange.</small>'}</div>
   <div class="card"><h3>Tu as ce qu’il cherche (${forThem.length})</h3>${forThem.slice(0, 8).map(l => `<div class="row sp"><span>${esc(App.card(l.g, l.p)?.n || l.n)}</span><b>${money(App.unit(l.g, l))}</b></div>`).join('') || '<small class="mute">Aucune carte de sa wishlist dans ta liste d’échange.</small>'}</div></div>`}
@@ -171,13 +176,16 @@ async function drawPlayer(){
   if (tab === 'coll') drawFColl();
 }
 App.act.jTab = el => { S.sub.jt = el.dataset.t; drawPlayer(); };
+App.act.fgSet = el => { S.sub.fg = el.dataset.g; drawPlayer(); };
 function drawFColl(){ const el = $('#fcL'); const F = S._fcoll; if (!el || !F) return;
-  const bind = () => { const q = $('#fcQ'), g = $('#fcG'), so = $('#fcS'); if (q && !q.dataset.b) { q.dataset.b = 1; q.oninput = App.debounce(() => { S.sub.fq = q.value; drawFColl(); }, 200); g.onchange = () => { S.sub.fg = g.value; drawFColl(); }; so.onchange = () => { S.sub.fs = so.value; drawFColl(); }; } };
+  const bind = () => { const q = $('#fcQ'), g = $('#fcG'), so = $('#fcS'); if (q && !q.dataset.b) { q.dataset.b = 1; q.oninput = App.debounce(() => { S.sub.fq = q.value; drawFColl(); }, 200); g.onchange = () => { S.sub.fg = g.value; drawPlayer(); }; so.onchange = () => { S.sub.fs = so.value; drawFColl(); }; } };
   bind(); const q = norm(S.sub.fq || '');
   let L = F.lines.filter(l => !l.s && (!S.sub.fg || l.g === S.sub.fg) && (!q || norm((App.card(l.g, l.p)?.n || l.n) + ' ' + App.setOf(l.g, l.p, l.e)).includes(q)));
   const val = l => (App.unit(l.g, l) || 0) * (l.q || 0);
   L.sort({val:(a, b) => (App.unit(b.g, b) ?? -1) - (App.unit(a.g, a) ?? -1) || val(b) - val(a), name:(a, b) => (App.card(a.g, a.p)?.n || a.n || '').localeCompare(App.card(b.g, b.p)?.n || b.n || ''), date:(a, b) => (b.ts || 0) - (a.ts || 0) || (b.d || '').localeCompare(a.d || '') || String(b.lid).localeCompare(String(a.lid)), set:(a, b) => (b.e - a.e) || (a.n || '').localeCompare(b.n || '')}[S.sub.fs || 'val']);
-  const showV = F.me || F.pv.showValue !== false; L = L.slice(0, 400);
+  const showV = F.me || F.pv.showValue !== false;
+  const tot = $('#fcT'); if (tot) tot.textContent = `${sum(L.map(l => l.q || 0))} cartes${showV ? ' · ' + money(sum(L.map(val)), {round:true}) : ''}${S.sub.fg ? ' · ' + (GAMES[S.sub.fg]?.name || S.sub.fg) : ''}`;
+  L = L.slice(0, 400);
   const grid = S.sub.cv !== 'list' && !S.prof?.noImg;
   el.className = grid ? 'cgrid' : 'list';
   el.innerHTML = L.map(l => { const c = App.card(l.g, l.p); const nm = c?.n || l.n; const u = App.unit(l.g, l);
